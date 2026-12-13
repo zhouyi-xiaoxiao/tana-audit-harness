@@ -82,9 +82,9 @@ class RouteConfig:
     type: str
     model: str | None = None
     base_url: str | None = None
-    api_key_env: str | None = None
     timeout_s: float = 120.0
     required: bool = True
+    api_key_env: str | None = None
     argv: list[str] | None = None
     max_tokens: int = 1024
     temperature: float | None = 0.0
