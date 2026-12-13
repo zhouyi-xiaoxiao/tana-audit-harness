@@ -1,0 +1,89 @@
+{
+  "description": "Offline demo: three scripted mock routes, no network.",
+  "arbiter_timeout_s": 30,
+  "routes": [
+    {
+      "name": "route-a",
+      "type": "mock",
+      "model": "model-a",
+      "timeout_s": 5,
+      "script": {
+        "c1-agreed": {
+          "verdict": "HOLDS",
+          "confidence": "high",
+          "reasoning": "Basic arithmetic."
+        },
+        "c2-disagreement": {
+          "verdict": "HOLDS",
+          "confidence": "high",
+          "reasoning": "Gauss: n(n+1)/2 = 5050."
+        },
+        "c3-wrong-majority": {
+          "verdict": "HOLDS",
+          "confidence": "high",
+          "reasoning": "0.1 + 0.2 is 0.3."
+        },
+        "c4-route-failure": {
+          "verdict": "HOLDS",
+          "confidence": "high",
+          "reasoning": "sorted() is documented as stable."
+        }
+      }
+    },
+    {
+      "name": "route-b",
+      "type": "mock",
+      "model": "model-b",
+      "timeout_s": 5,
+      "script": {
+        "c1-agreed": {
+          "verdict": "HOLDS",
+          "confidence": "high",
+          "reasoning": "Trivially true.",
+          "model": "model-b-fallback"
+        },
+        "c2-disagreement": {
+          "verdict": "REFUTED",
+          "confidence": "high",
+          "reasoning": "I believe the sum is 5000."
+        },
+        "c3-wrong-majority": {
+          "verdict": "HOLDS",
+          "confidence": "high",
+          "reasoning": "Decimal intuition says yes."
+        },
+        "c4-route-failure": {
+          "verdict": "HOLDS",
+          "confidence": "high",
+          "reasoning": "Timsort is stable."
+        }
+      }
+    },
+    {
+      "name": "route-c",
+      "type": "mock",
+      "model": "model-c",
+      "timeout_s": 5,
+      "script": {
+        "c1-agreed": {
+          "verdict": "HOLDS",
+          "confidence": "high",
+          "reasoning": "2 + 2 = 4."
+        },
+        "c2-disagreement": {
+          "verdict": "UNSURE",
+          "confidence": "low",
+          "reasoning": "Not sure."
+        },
+        "c3-wrong-majority": {
+          "verdict": "HOLDS",
+          "confidence": "high",
+          "reasoning": "Looks right."
+        },
+        "c4-route-failure": {
+          "error": "simulated provider outage (HTTP 503)"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+{"id": "c1-agreed", "claim": "2 + 2 equals 4.", "proposed_by": "route-a"}
+{"id": "c2-disagreement", "claim": "The sum of the integers 1..100 is 5050.", "proposed_by": "route-a", "arbiter": {"argv": ["{python}", "-c", "import sys; sys.exit(0 if sum(range(1, 101)) == 5050 else 1)"], "timeout_s": 30}}
+{"id": "c3-wrong-majority", "claim": "In IEEE-754 double precision, 0.1 + 0.2 == 0.3 is true.", "proposed_by": "route-b", "arbiter": {"argv": ["{python}", "-c", "import sys; sys.exit(0 if 0.1 + 0.2 == 0.3 else 1)"], "timeout_s": 30}}
+{"id": "c4-route-failure", "claim": "Python's built-in sorted() is a stable sort.", "proposed_by": "route-b"}

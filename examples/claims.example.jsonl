@@ -1,0 +1,2 @@
+{"id": "lemma-3", "claim": "Function merge_intervals() returns intervals sorted by start.", "proposed_by": "route-a", "context": "See src/intervals.py", "arbiter": {"argv": ["{python}", "-m", "pytest", "-q", "tests/test_intervals.py::test_sorted"], "timeout_s": 300}}
+{"id": "claim-7", "claim": "The README's quickstart runs without network access.", "proposed_by": "reviewer"}
