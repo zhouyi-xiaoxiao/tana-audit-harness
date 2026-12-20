@@ -50,9 +50,9 @@ def test_hash_chain(good_ledger):
     assert recs[1]["prev_sha256"] == hashlib.sha256(raw[0].encode()).hexdigest()
 
 
-def test_append_uses_fsync(tmp_path):
+def test_append_uses_fsync(tmp_path, good_ledger):
     with mock.patch("tana_audit_harness.ledger.os.fsync", wraps=os.fsync) as fs:
-        Ledger(tmp_path / "v.jsonl").append({"x": 1})
+        Ledger(tmp_path / "v.jsonl").append(ledger.read(good_ledger)[0])
     assert fs.called
     assert json.loads((tmp_path / "v.jsonl").read_text())["schema_version"] == 1
 

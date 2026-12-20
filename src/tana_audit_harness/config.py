@@ -7,6 +7,7 @@ rejected outright so that keys never end up in version control or the ledger.
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 from dataclasses import dataclass, field
@@ -194,6 +195,35 @@ def _check_argv(argv: Any, where: str) -> list[str]:
     return list(argv)
 
 
+# Screen command arguments independently from the config field-name check.
+# Evidence uses an opaque digest even for arguments which pass this check.
+_PRIVATE_OPTION = re.compile(
+    r"(?i)(?<![a-z0-9])(?:bearer|authorization|(?:access[-_]?)?token|(?:api[-_]?)?key|"
+    r"cookie|secret|password|passwd|credential|auth)(?![a-z0-9])"
+)
+_IP_LITERAL = re.compile(r"(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?![\w.])|\[([0-9A-Fa-f:]+)\]")
+
+
+def check_arbiter_args(argv: Any, where: str, secrets: Iterable[str] = ()) -> list[str]:
+    """Never emit the offending argument, including on direct Python API calls."""
+    args = _check_argv(argv, where)
+    for arg in args:
+        if ("\x00" in arg or _PRIVATE_OPTION.search(arg)
+                or any(_SECRET_VALUE_RE.match(v) for v in re.split(r"[\s=:]+", arg))
+                or any(s and s in arg for s in secrets)
+                or re.search(r"\$[A-Za-z_{(]|%[A-Za-z_]\w*%|://[^/\s]+@", arg)
+                or re.search(r"^(?:/|~[/\\]|[a-zA-Z]:[/\\]|\\\\)|/(?:U[s]ers|h[o]me)/", arg)):
+            raise ConfigError(f"{where}: unsafe argument; use a portable command without credentials")
+        for match in _IP_LITERAL.finditer(arg):
+            try:
+                ip = ipaddress.ip_address(match.group(1) or match.group())
+            except ValueError:
+                continue
+            if not ip.is_global:
+                raise ConfigError(f"{where}: unsafe network argument")
+    return args
+
+
 def make_waiver(route: Any, reason: Any, approved_by: Any) -> Waiver:
     if not isinstance(route, str) or not route.strip():
         raise ConfigError("waiver: 'route' must be a non-empty string")
@@ -372,7 +402,7 @@ def parse_claim(raw: Any, where: str, default_arbiter_timeout: float = 120.0) ->
         a = raw["arbiter"]
         if not isinstance(a, dict) or set(a) - _ARBITER_KEYS:
             raise ConfigError(f"{where}.arbiter: must be {{argv, timeout_s}}")
-        argv = _check_argv(a.get("argv"), f"{where}.arbiter.argv")
+        argv = check_arbiter_args(a.get("argv"), f"{where}.arbiter.argv")
         timeout = (
             _positive_number(a["timeout_s"], f"{where}.arbiter.timeout_s")
             if "timeout_s" in a

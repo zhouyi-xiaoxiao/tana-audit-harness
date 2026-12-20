@@ -11,9 +11,14 @@
 
 from __future__ import annotations
 
+import errno
+import fcntl
 import hashlib
 import json
 import os
+import stat
+import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterable
 
@@ -64,43 +69,192 @@ def _line_sha256(line: bytes) -> str:
     return hashlib.sha256(line.rstrip(b"\n")).hexdigest()
 
 
-def _raw_lines(path: Path) -> list[bytes]:
-    if not path.exists():
-        return []
-    data = path.read_bytes()
-    return [ln for ln in data.split(b"\n") if ln.strip()]
+@contextmanager
+def output_directory(path: Path, *, create: bool, exclusive: bool = False):
+    """Pin the directory and refuse links at every step, before creating children."""
+    path = path.absolute()
+    if ".." in path.parts:
+        raise LedgerError("parent traversal is not allowed in audit paths")
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    fd = os.open(path.anchor, flags)
+    try:
+        for idx, name in enumerate(path.parts[1:]):
+            if create:
+                try:
+                    os.mkdir(name, mode=0o700, dir_fd=fd)
+                except FileExistsError:
+                    pass
+            try:
+                child = os.open(name, flags, dir_fd=fd)
+            except OSError as exc:
+                if idx == 0 and exc.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK):
+                    parent_st = os.fstat(fd)
+                    link_st = os.lstat(name, dir_fd=fd)
+                    if (
+                        parent_st.st_uid == 0
+                        and stat.S_ISLNK(link_st.st_mode)
+                        and link_st.st_uid == 0
+                    ):
+                        child = os.open(name, os.O_RDONLY | os.O_DIRECTORY, dir_fd=fd)
+                        target_st = os.fstat(child)
+                        if target_st.st_uid != 0:
+                            os.close(child)
+                            raise LedgerError("unsafe system symlink target in audit path") from None
+                    else:
+                        raise LedgerError("symlink component in audit path") from None
+                elif exc.errno in (errno.ELOOP, errno.ENOTDIR, errno.EMLINK):
+                    raise LedgerError("symlink component in audit path") from None
+                else:
+                    raise
+            os.close(fd)
+            fd = child
+            st = os.fstat(fd)
+            if create and (st.st_uid not in (0, os.geteuid()) or (
+                st.st_mode & stat.S_IWOTH and not st.st_mode & stat.S_ISVTX
+            )):
+                raise LedgerError("unsafe output directory permissions")
+        st = os.fstat(fd)
+        if create and (st.st_uid != os.geteuid() or st.st_mode & (stat.S_IWGRP | stat.S_IWOTH)):
+            raise LedgerError("use a private, owner-controlled output directory")
+        if exclusive:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise LedgerError("audit already running in this directory") from None
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def _regular(st: os.stat_result, *, writing: bool) -> None:
+    if not stat.S_ISREG(st.st_mode) or st.st_nlink != 1:
+        raise LedgerError("output must be a single-link regular file")
+    if writing and (st.st_uid != os.geteuid() or st.st_mode & (stat.S_IWGRP | stat.S_IWOTH)):
+        raise LedgerError("unsafe output file permissions")
+
+
+def check_target(directory: int, name: str, *, writing: bool = True):
+    try:
+        st = os.stat(name, dir_fd=directory, follow_symlinks=False)
+    except FileNotFoundError:
+        return None
+    _regular(st, writing=writing)
+    return st
+
+
+def _check_identity(directory: int, path: Path) -> None:
+    with output_directory(path, create=False) as current:
+        if not os.path.samestat(os.fstat(directory), os.fstat(current)):
+            raise LedgerError("output directory changed during run")
+
+
+def publish_summary(directory: int, path: Path, summary: dict) -> None:
+    _check_identity(directory, path.parent)
+    check_target(directory, path.name)
+    temp = ".summary-" + uuid.uuid4().hex
+    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                 0o600, dir_fd=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(summary, fh, indent=2, ensure_ascii=False, allow_nan=False)
+            fh.write("\n")
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(temp, path.name, src_dir_fd=directory, dst_dir_fd=directory)
+        os.fsync(directory)
+    except BaseException:
+        try:
+            os.unlink(temp, dir_fd=directory)
+        except FileNotFoundError:
+            pass
+        raise
+
+
+@contextmanager
+def _locked_file(directory: int, name: str, *, writing: bool):
+    check_target(directory, name, writing=writing)
+    flags = os.O_RDWR | os.O_CREAT | os.O_APPEND if writing else os.O_RDONLY
+    fd = os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600, dir_fd=directory)
+    with os.fdopen(fd, "a+b" if writing else "rb") as fh:
+        _regular(os.fstat(fd), writing=writing)
+        fcntl.flock(fd, fcntl.LOCK_EX if writing else fcntl.LOCK_SH)
+        st = check_target(directory, name, writing=writing)
+        if st is None or not os.path.samestat(os.fstat(fd), st):
+            raise LedgerError("ledger changed while acquiring lock")
+        fh.seek(0)
+        yield fh
+
+
+def _contents(path: Path) -> bytes:
+    with output_directory(path.parent, create=False) as directory:
+        with _locked_file(directory, path.name, writing=False) as fh:
+            return fh.read()
+
+
+def _lines(data: bytes) -> list[bytes]:
+    if data and not data.endswith(b"\n"):
+        raise LedgerError("ledger has an unterminated last line")
+    return data.split(b"\n")[:-1]
+
+
+def _tail(data: bytes) -> str:
+    if not data:
+        return GENESIS_SHA256
+    lines = _lines(data)
+    _, problems = _check_lines(lines, None)
+    if problems:
+        raise LedgerValidationError(problems)
+    return _line_sha256(lines[-1])
 
 
 class Ledger:
-    """Append-only writer for ``verdicts.jsonl``."""
+    """Append under a file lock. An audit also holds a run-wide directory lock."""
 
-    def __init__(self, path: str | Path):
-        self.path = Path(path)
-        lines = _raw_lines(self.path)
-        self._prev = _line_sha256(lines[-1]) if lines else GENESIS_SHA256
+    def __init__(self, path: str | Path, *, directory: int | None = None):
+        self.path = Path(path).absolute()
+        self.directory = directory
+        if directory is None:
+            try:
+                _tail(_contents(self.path))
+            except FileNotFoundError:
+                pass
+        else:
+            with _locked_file(directory, self.path.name, writing=True) as fh:
+                _tail(fh.read())
 
     def append(self, record: dict) -> dict:
-        rec = dict(record)
-        rec["schema_version"] = SCHEMA_VERSION
-        rec["prev_sha256"] = self._prev
-        line = json.dumps(rec, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
-        with os.fdopen(fd, "ab", closefd=True) as fh:
-            fh.write(line + b"\n")
+        if self.directory is None:
+            with output_directory(self.path.parent, create=True) as directory:
+                fcntl.flock(directory, fcntl.LOCK_EX)
+                return self._append(directory, record)
+        return self._append(self.directory, record)
+
+    def _append(self, directory: int, record: dict) -> dict:
+        _check_identity(directory, self.path.parent)
+        with _locked_file(directory, self.path.name, writing=True) as fh:
+            rec = dict(record, schema_version=SCHEMA_VERSION, prev_sha256=_tail(fh.read()))
+            problems = _check_record(rec, "new record", None)
+            if problems:
+                raise LedgerValidationError(problems)
+            line = json.dumps(rec, sort_keys=True, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
+            fh.write(line.encode("utf-8") + b"\n")
             fh.flush()
             os.fsync(fh.fileno())
-        self._prev = _line_sha256(line)
+            os.fsync(directory)
         return rec
 
 
 def read(path: str | Path) -> list[dict]:
     """Read every record. Raises LedgerError on unparsable lines."""
     out = []
-    for n, line in enumerate(_raw_lines(Path(path)), 1):
+    try:
+        lines = _lines(_contents(Path(path)))
+    except FileNotFoundError:
+        return []
+    for n, line in enumerate(lines, 1):
         try:
             obj = json.loads(line.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (ValueError, RecursionError):
             raise LedgerError(f"line {n}: not valid JSON") from None
         if not isinstance(obj, dict):
             raise LedgerError(f"line {n}: not a JSON object")
@@ -109,7 +263,7 @@ def read(path: str | Path) -> list[dict]:
 
 
 def file_sha256(path: str | Path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    return hashlib.sha256(_contents(Path(path))).hexdigest()
 
 
 def _check_record(rec: dict, where: str, expected_routes: Iterable[str] | None) -> list[str]:
@@ -123,6 +277,16 @@ def _check_record(rec: dict, where: str, expected_routes: Iterable[str] | None) 
     rvs = rec["route_verdicts"]
     if not isinstance(configured, list) or not isinstance(rvs, dict):
         return problems + [f"{where}: configured_routes/route_verdicts malformed"]
+    for field in ("configured_routes", "waived_routes", "required_routes"):
+        names = rec[field]
+        if (not isinstance(names, list) or not all(isinstance(n, str) and n for n in names)
+                or len(names) != len(set(names))):
+            return [f"{where}: invalid {field}"]
+    for field in ("run_id", "claim_id", "claim", "proposed_by", "timestamp", "final_reason"):
+        if not isinstance(rec[field], str) or not rec[field]:
+            return [f"{where}: invalid {field}"]
+    if not set(rec["waived_routes"]) <= set(configured):
+        problems.append(f"{where}: unknown waived route")
     absent = [r for r in configured if r not in rvs]
     if absent:
         problems.append(f"{where}: configured route(s) absent from route_verdicts: {absent}")
@@ -158,7 +322,7 @@ def _check_record(rec: dict, where: str, expected_routes: Iterable[str] | None) 
             isinstance(w.get(k), str) and w.get(k).strip() for k in ("route", "reason", "approved_by")
         ):
             problems.append(f"{where}: waiver lacks route/reason/approved_by")
-    if sorted(w.get("route") for w in waivers if isinstance(w, dict)) != sorted(rec["waived_routes"]):
+    if not problems and sorted(w["route"] for w in waivers) != sorted(rec["waived_routes"]):
         problems.append(f"{where}: waived_routes does not match waivers")
 
     arb = rec["arbiter"]
@@ -166,6 +330,11 @@ def _check_record(rec: dict, where: str, expected_routes: Iterable[str] | None) 
         if not isinstance(arb, dict) or any(f not in arb for f in ARBITER_FIELDS):
             problems.append(f"{where}: arbiter record incomplete")
             arb = None
+        elif ((arb["exit_code"] is not None and type(arb["exit_code"]) is not int)
+              or not isinstance(arb["timed_out"], bool)
+              or not isinstance(arb["command"], list)
+              or not all(isinstance(a, str) for a in arb["command"])):
+            problems.append(f"{where}: malformed arbiter fields")
         elif arb["status"] not in ARBITER_STATUSES:
             problems.append(f"{where}: arbiter has invalid status {arb['status']!r}")
         else:
@@ -193,9 +362,16 @@ def _check_record(rec: dict, where: str, expected_routes: Iterable[str] | None) 
 def check(path: str | Path, expected_routes: Iterable[str] | None = None) -> tuple[list[dict], list[str]]:
     """Return ``(records, problems)``; ``problems`` is empty for a valid ledger."""
     p = Path(path)
-    if not p.exists():
+    try:
+        lines = _lines(_contents(p))
+    except FileNotFoundError:
         return [], [f"ledger not found: {p.name}"]
-    lines = _raw_lines(p)
+    except (LedgerError, OSError):
+        return [], ["unsafe, unreadable or truncated ledger"]
+    return _check_lines(lines, expected_routes)
+
+
+def _check_lines(lines: list[bytes], expected_routes: Iterable[str] | None):
     if not lines:
         return [], ["ledger is empty"]
     expected = list(expected_routes) if expected_routes is not None else None
@@ -206,7 +382,7 @@ def check(path: str | Path, expected_routes: Iterable[str] | None = None) -> tup
         where = f"line {n}"
         try:
             rec = json.loads(line.decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError):
+        except (ValueError, RecursionError):
             problems.append(f"{where}: not valid JSON")
             prev = _line_sha256(line)
             continue

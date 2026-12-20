@@ -171,8 +171,10 @@ the reported model identifier when the transport does not report one.
 
 * `id`, `claim` required; `proposed_by` defaults to `"input"`.
 * `arbiter.argv` is an argv list run without a shell. The exact token
-  `{python}` is replaced by the running interpreter. The recorded command keeps
-  the placeholder, so ledgers stay portable.
+  `{python}` is replaced by the running interpreter. The recorded command contains
+  only a fixed label or the interpreter placeholder and a SHA-256 digest of
+  the compact, ASCII-escaped JSON argument array. Rejected commands are
+  withheld. Use relative paths and keep credentials out of all inputs.
 * Arbiter commands are executed as given: treat claim files as trusted code.
 
 ## Decision rules
@@ -297,6 +299,16 @@ subprocesses).
   explicitly.
 * The secret screen is heuristic (field names and common key shapes); it is a
   safety net, not a guarantee.
+
+## Local output requirements
+
+Use a local POSIX filesystem with advisory locks and a private directory.
+Paths must have no user-controlled symlink components or parent traversal (OS
+root-owned top-level symlinks such as macOS `/var` and `/tmp` are permitted). Concurrent full
+runs in one directory are refused. Standalone writers serialize appends and
+revalidate existing rows under lock. A failed run can leave a valid prefix
+and an older summary. Check the ledger digest before using a summary.
+Keep original commands in a trusted private location for reproduction.
 
 ## License
 

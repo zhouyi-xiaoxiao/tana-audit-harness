@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import json
-import os
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
@@ -16,7 +14,7 @@ from .adapters import Adapter, InvalidResponse, Prompt, build_adapter, build_pro
 from .arbiter import run_arbiter
 from .config import AuditConfig, Claim
 from .constants import LEDGER_FILENAME, SCHEMA_VERSION, SUMMARY_FILENAME
-from .ledger import Ledger, file_sha256
+from .ledger import Ledger, check_target, file_sha256, output_directory, publish_summary
 from .quorum import decide_claim, gate
 
 REDACTED = "[REDACTED]"
@@ -154,19 +152,24 @@ def run_audit(
 ) -> RunResult:
     """Run a full audit and write ``verdicts.jsonl`` + ``summary.json`` into ``out_dir``."""
     out = Path(out_dir)
-    out.mkdir(parents=True, exist_ok=True)
+    with output_directory(out, create=True, exclusive=True) as directory:
+        check_target(directory, SUMMARY_FILENAME)
+        ledger = Ledger(out / LEDGER_FILENAME, directory=directory)
+        return _run(config, claims, out, callables, on_record, ledger, directory)
+
+
+def _run(config, claims, out, callables, on_record, ledger, directory) -> RunResult:
     adapters = {r.name: build_adapter(r, callables) for r in config.routes}
     secrets = _collect_secrets(adapters)
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + "-" + uuid.uuid4().hex[:8]
     started_at = utc_now()
-    ledger = Ledger(out / LEDGER_FILENAME)
     waivers = [w.to_dict() for w in config.waivers]
     waived_routes = sorted(w.route for w in config.waivers)
     records: list[dict] = []
 
     for claim in claims:
         route_verdicts = dispatch(adapters, claim, secrets, config.max_workers)
-        arbiter = run_arbiter(claim.arbiter) if claim.arbiter is not None else None
+        arbiter = run_arbiter(claim.arbiter, tuple(secrets)) if claim.arbiter is not None else None
         if arbiter is not None:
             arbiter["error"] = redact(arbiter["error"], secrets)
         decision = decide_claim(route_verdicts, config.required_routes, waived_routes, arbiter)
@@ -209,9 +212,7 @@ def run_audit(
         for r in records
     ]
     summary_path = out / SUMMARY_FILENAME
-    tmp = summary_path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(summary, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, summary_path)
+    publish_summary(directory, summary_path, summary)
     return RunResult(
         status=summary["status"],
         exit_code=summary["exit_code"],

@@ -126,7 +126,11 @@ def run_demo(out_dir: str | Path | None = None, emit: Callable[[str], None] = pr
     Returns 0 when the first run is INCOMPLETE, the waived run is
     CONVERGED_WITH_WAIVERS and both ledgers validate; otherwise 1.
     """
-    base = Path(out_dir) if out_dir else Path(tempfile.mkdtemp(prefix="tana-demo-"))
+    base = (
+        Path(out_dir)
+        if out_dir
+        else Path(tempfile.mkdtemp(prefix="tana-demo-", dir=Path(tempfile.gettempdir()).resolve()))
+    )
     claims = parse_claims(DEMO_CLAIMS)
 
     cfg1 = parse_config(DEMO_CONFIG)

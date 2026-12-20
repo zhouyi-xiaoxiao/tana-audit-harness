@@ -11,7 +11,7 @@ from . import __version__
 from .config import ConfigError, load_claims, load_config, parse_waiver_arg
 from .constants import EXIT_LEDGER_INVALID, EXIT_USAGE, LEDGER_FILENAME
 from .engine import run_audit
-from .ledger import check
+from .ledger import LedgerError, check
 
 
 class _Parser(argparse.ArgumentParser):
@@ -122,6 +122,14 @@ def _cmd_verify(args) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
+    try:
+        return _execute(parser, args)
+    except (LedgerError, OSError) as exc:
+        print(f"tana-audit: unsafe or invalid audit output ({type(exc).__name__})", file=sys.stderr)
+        return EXIT_LEDGER_INVALID
+
+
+def _execute(parser, args) -> int:
     if args.command == "run":
         return _cmd_run(args)
     if args.command == "verify-ledger":

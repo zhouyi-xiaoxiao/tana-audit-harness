@@ -8,11 +8,12 @@ other exit code, a timeout or a spawn failure -> the arbiter itself is MISSING
 from __future__ import annotations
 
 import hashlib
+import json
 import subprocess
 import sys
 import time
 
-from .config import ArbiterSpec
+from .config import ArbiterSpec, ConfigError, check_arbiter_args
 from .constants import PYTHON_PLACEHOLDER
 
 
@@ -25,15 +26,14 @@ def resolve_argv(argv: list[str]) -> list[str]:
     return [sys.executable if a == PYTHON_PLACEHOLDER else a for a in argv]
 
 
-def run_arbiter(spec: ArbiterSpec) -> dict:
+def run_arbiter(spec: ArbiterSpec, secrets: tuple[str, ...] = ()) -> dict:
     """Run the arbiter command and return its ledger record.
 
-    The recorded ``command`` is the argv as written in the claim (placeholders
-    unresolved) so ledgers stay portable and free of local paths.
+    Store the portable placeholder or a fixed label and the hash of the
+    unresolved JSON argv. No raw argument or operating-system message is saved.
     """
-    argv = resolve_argv(spec.argv)
     record: dict = {
-        "command": list(spec.argv),
+        "command": ["[withheld]"],
         "exit_code": None,
         "timed_out": False,
         "stdout_sha256": None,
@@ -42,6 +42,15 @@ def run_arbiter(spec: ArbiterSpec) -> dict:
         "status": "MISSING",
         "error": None,
     }
+    try:
+        args = check_arbiter_args(spec.argv, "arbiter.argv", secrets)
+    except ConfigError:
+        record["error"] = "spawn_error: unsafe arbiter command"
+        return record
+    encoded = json.dumps(args, separators=(",", ":")).encode("ascii")
+    label = PYTHON_PLACEHOLDER if args[0] == PYTHON_PLACEHOLDER else "[executable]"
+    record["command"] = [label, "sha256:" + sha256_hex(encoded)]
+    argv = resolve_argv(args)
     t0 = time.monotonic()
     try:
         proc = subprocess.run(  # noqa: S603 (argv list, shell=False)
@@ -57,8 +66,8 @@ def run_arbiter(spec: ArbiterSpec) -> dict:
         record["stdout_sha256"] = sha256_hex(exc.stdout or b"")
         record["stderr_sha256"] = sha256_hex(exc.stderr or b"")
         record["error"] = f"timeout: arbiter did not finish within {spec.timeout_s}s"
-    except OSError as exc:
-        record["error"] = f"spawn_error: {type(exc).__name__}: {exc.strerror or exc}"
+    except (OSError, ValueError) as exc:
+        record["error"] = f"spawn_error: {type(exc).__name__}"
     else:
         record["exit_code"] = proc.returncode
         record["stdout_sha256"] = sha256_hex(proc.stdout)
