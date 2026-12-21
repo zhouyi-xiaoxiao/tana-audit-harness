@@ -313,3 +313,19 @@ Keep original commands in a trusted private location for reproduction.
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## FAQ
+
+**When should I use this harness?** Use it when a claim needs independent route evidence, an explicit executable arbiter, and an auditable record of missing responses.
+
+**Does a failed route count as a clean result?** No. A timeout, invalid reply, or spawn failure produces `MISSING` evidence and keeps the run `INCOMPLETE` unless an explicit route waiver is recorded; waivers apply only to routes, so a missing arbiter always yields `INCOMPLETE`.
+
+**Can a majority vote override ground truth?** No. Once route quorum is met (all required routes answered or explicitly waived, with at least two non-waived routes), an arbiter that exits `0` or `1` determines the claim verdict, and the ledger records when it overrules the model majority.
+
+**Is the audit reproducible offline?** Yes. The `demo` command uses scripted mock routes and local arbiter commands, then verifies both ledgers.
+
+**Does it scrape consumer chat websites?** No. Adapters use documented compatible HTTP APIs, controlled local CLIs, or in-process callables.
+
+## Related Repositories & Author
+
+Created by [Xiaoxiao Zhouyi](https://zhouyixiaoxiao.com/). Related work includes [cascaded-bt-ucb-router](https://github.com/zhouyi-xiaoxiao/cascaded-bt-ucb-router), [oss-portfolio-guardian](https://github.com/zhouyi-xiaoxiao/oss-portfolio-guardian), and [research-agent-skills](https://github.com/zhouyi-xiaoxiao/research-agent-skills).

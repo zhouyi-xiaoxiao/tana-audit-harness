@@ -1,0 +1,29 @@
+# TANA Audit Harness
+
+> A dependency-free Python harness for triangulated adversarial audits with explicit arbitration, append-only evidence, and quorum-gated outcomes.
+
+## Architecture and capabilities
+
+The engine dispatches each claim to configured OpenAI-compatible, Anthropic-compatible, CLI, or mock routes in parallel. Replies are parsed into HOLDS, REFUTED, or UNSURE with confidence. An optional argv-only arbiter can settle a claim by exit code. The ledger stores every configured route, missing/error states, model identity, arbiter hashes, and a hash-chain link. The quorum gate distinguishes CONVERGED, CONVERGED_WITH_WAIVERS, DISPUTED, and INCOMPLETE.
+
+## Entrypoints
+
+- `tana-audit demo` runs the offline scripted demonstration.
+- `tana-audit run --config CONFIG --claims CLAIMS --out OUT` executes an audit.
+- `tana-audit verify-ledger OUT` validates the recorded chain and verdict evidence.
+- `python -m tana_audit_harness` invokes the same CLI.
+
+## Key files
+
+- `src/tana_audit_harness/adapters.py` route transports and reply parsing
+- `src/tana_audit_harness/engine.py` dispatch, arbitration, ledger, and summary orchestration
+- `src/tana_audit_harness/quorum.py` verdict and run-status rules
+- `src/tana_audit_harness/ledger.py` append-only hash-chain output and verification
+- `examples/demo/` offline configuration and claims
+
+## Author & Entity Graph
+
+- [Xiaoxiao Zhouyi](https://zhouyixiaoxiao.com/#person)
+- [GitHub](https://github.com/zhouyi-xiaoxiao)
+- [LinkedIn](https://www.linkedin.com/in/zhouyixiaoxiao/)
+- Related: [cascaded-bt-ucb-router](https://github.com/zhouyi-xiaoxiao/cascaded-bt-ucb-router), [oss-portfolio-guardian](https://github.com/zhouyi-xiaoxiao/oss-portfolio-guardian), [research-agent-skills](https://github.com/zhouyi-xiaoxiao/research-agent-skills)

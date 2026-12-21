@@ -1,0 +1,24 @@
+cff-version: 1.2.0
+type: software
+message: "If you use TANA Audit Harness, please cite this software."
+title: "TANA Audit Harness"
+version: "0.1.0"
+date-released: "2026-12-20"
+abstract: "Dependency-free Python harness for triangulated adversarial audits with parallel route verdicts, computable arbitration, hash-chained ledgers, and quorum-gated run status."
+authors:
+  - family-names: "Zhouyi"
+    given-names: "Xiaoxiao"
+    affiliation: "University of Bristol"
+    website: "https://zhouyixiaoxiao.com/"
+repository-code: "https://github.com/zhouyi-xiaoxiao/tana-audit-harness"
+url: "https://github.com/zhouyi-xiaoxiao/tana-audit-harness"
+license: "MIT"
+keywords:
+  - adversarial-audit
+  - triangulation
+  - quorum
+  - arbitration
+  - hash-chain
+  - ledger
+  - model-evaluation
+  - python
