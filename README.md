@@ -324,7 +324,8 @@ subprocesses).
   does not check that the command tests what the claim says.
 * Claims are audited sequentially; routes within a claim run in parallel. A
   command that runs past its timeout is killed together with the processes it
-  started. An HTTP call or an in-process callable that hangs is abandoned (its
+  started, and so is a running command when Ctrl-C, SIGTERM or SIGHUP ends the
+  run. An HTTP call or an in-process callable that hangs is abandoned (its
   thread is not killed).
 * The hash chain does not show that records are missing at the end. For that,
   `verify-ledger` needs the `summary.json` of the run next to the ledger, and it

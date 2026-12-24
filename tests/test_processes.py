@@ -8,13 +8,18 @@ import signal
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from pathlib import Path
+
+import pytest
 
 from conftest import make_claims, mock_route, verdict
 from tana_audit_harness.adapters import build_adapter
 from tana_audit_harness.arbiter import run_arbiter
 from tana_audit_harness.config import ArbiterSpec, parse_config
 from tana_audit_harness.engine import dispatch
+from tana_audit_harness.process import Call, current_call, run_command, stop_like_ctrl_c
 
 CLAIM = make_claims({"id": "c1", "claim": "x holds"})[0]
 
@@ -63,21 +68,60 @@ def test_arbiter_timeout_stops_the_process_it_started(tmp_path, monkeypatch):
     assert gone(child_pid(tmp_path))
 
 
-def test_interrupt_stops_running_routes_and_returns(tmp_path):
+@pytest.mark.parametrize("number", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+def test_interrupt_stops_running_routes_and_returns(tmp_path, number):
+    def default_signals():  # a test run started with `&` or `nohup` has some of them ignored
+        for each in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            signal.signal(each, signal.SIG_DFL)
+
     (tmp_path / "audit.json").write_text(json.dumps(cli_config(WRAPPER, 300)))
     (tmp_path / "claims.jsonl").write_text(json.dumps({"id": "c1", "claim": "x"}) + "\n")
     proc = subprocess.Popen(
         [sys.executable, "-m", "tana_audit_harness", "run", "--config", "audit.json",
          "--claims", "claims.jsonl", "--out", "out"],
-        cwd=tmp_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cwd=tmp_path, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, preexec_fn=default_signals)
     try:
         pid = child_pid(tmp_path)
-        proc.send_signal(signal.SIGINT)
+        proc.send_signal(number)
         assert proc.wait(timeout=20) != 0
         assert gone(pid)
     finally:
         proc.kill()
         proc.wait()
+
+
+def test_interrupt_while_the_next_route_is_being_started(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    class Executor(ThreadPoolExecutor):
+        def submit(self, fn, adapter, *args):
+            if adapter.name == "m":
+                child_pid(tmp_path)  # the first route runs by now
+                raise KeyboardInterrupt
+            return super().submit(fn, adapter, *args)
+
+    monkeypatch.setattr("tana_audit_harness.engine.ThreadPoolExecutor", Executor)
+    routes = parse_config(cli_config(WRAPPER, 60)).routes
+    with pytest.raises(KeyboardInterrupt):
+        dispatch({route.name: build_adapter(route) for route in routes}, CLAIM, [])
+    assert gone(child_pid(tmp_path))
+
+
+def test_stop_reaches_a_command_that_is_just_being_started():
+    def stopped_call():
+        call = Call()
+        current_call.set(call)
+        call.stop()  # before run_command has started anything
+        return run_command(["sleep", "60"], timeout=30)
+
+    assert copy_context().run(stopped_call).returncode == -signal.SIGKILL
+
+
+def test_signal_handlers_are_put_back():
+    before = signal.getsignal(signal.SIGTERM)
+    with stop_like_ctrl_c():
+        assert signal.getsignal(signal.SIGTERM) is signal.default_int_handler
+    assert signal.getsignal(signal.SIGTERM) == before
 
 
 def test_cli_route_can_name_the_running_interpreter():

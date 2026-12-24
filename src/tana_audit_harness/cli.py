@@ -12,6 +12,7 @@ from .config import ConfigError, load_claims, load_config, parse_waiver_arg
 from .constants import EXIT_LEDGER_INVALID, EXIT_USAGE, LEDGER_FILENAME
 from .engine import run_audit
 from .ledger import LedgerError, check, check_summary
+from .process import stop_like_ctrl_c
 
 
 class _Parser(argparse.ArgumentParser):
@@ -77,7 +78,8 @@ def _cmd_run(args) -> int:
         arb_txt = f" arbiter={arb['status']}" if arb else ""
         print(f"{rec['claim_id']}: {votes}{arb_txt} -> {rec['final_verdict']} ({rec['final_reason']})")
 
-    result = run_audit(config, claims, args.out, on_record=show)
+    with stop_like_ctrl_c():
+        result = run_audit(config, claims, args.out, on_record=show)
     s = result.summary
     if args.json:
         print(json.dumps(s, indent=2, ensure_ascii=False))

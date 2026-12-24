@@ -6,7 +6,10 @@ import os
 import signal
 import subprocess
 import sys
-from typing import Callable
+import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
+from typing import Iterator
 
 from .constants import PYTHON_PLACEHOLDER
 
@@ -26,13 +29,32 @@ def kill_group(proc: subprocess.Popen) -> None:
         pass  # only already finished processes are left in the group
 
 
+class Call:
+    """One call of a route. Another thread can stop the command that the call runs."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._proc: subprocess.Popen | None = None
+        self._stopped = False
+
+    def started(self, proc: subprocess.Popen) -> None:
+        with self._lock:
+            self._proc = proc
+            if self._stopped:  # stop() came while the command was being started
+                kill_group(proc)
+
+    def stop(self) -> None:
+        with self._lock:
+            self._stopped = True
+            if self._proc is not None:
+                kill_group(self._proc)
+
+
+current_call: ContextVar[Call | None] = ContextVar("current_call", default=None)
+
+
 def run_command(
-    argv: list[str],
-    *,
-    timeout: float,
-    input: str | None = None,
-    text: bool = False,
-    started: Callable[[subprocess.Popen], None] | None = None,
+    argv: list[str], *, timeout: float, input: str | None = None, text: bool = False
 ) -> subprocess.CompletedProcess:
     """Like ``subprocess.run`` with captured output and no shell.
 
@@ -50,10 +72,29 @@ def run_command(
     )
     with proc:
         try:
-            if started is not None:
-                started(proc)
+            call = current_call.get()
+            if call is not None:
+                call.started(proc)
             stdout, stderr = proc.communicate(input, timeout=timeout)
         except BaseException:  # timeout or KeyboardInterrupt
             kill_group(proc)
             raise
     return subprocess.CompletedProcess(argv, proc.returncode, stdout, stderr)
+
+
+@contextmanager
+def stop_like_ctrl_c() -> Iterator[None]:
+    """Let SIGTERM and SIGHUP end a run the way Ctrl-C does, so that running commands are killed.
+
+    Commands have their own process group. Closing the terminal does not reach them there.
+    """
+    before = {}
+    try:
+        if threading.current_thread() is threading.main_thread():
+            for number in (signal.SIGTERM, signal.SIGHUP):
+                if signal.getsignal(number) == signal.SIG_DFL:  # `nohup` ignores SIGHUP: leave that
+                    before[number] = signal.signal(number, signal.default_int_handler)
+        yield
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
