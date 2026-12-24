@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -26,6 +27,30 @@ def test_check_reproduces_the_published_tables(tmp_path):
     done = python(CASE / "check.py", cwd=tmp_path)
     assert done.returncode == 0, done.stdout + done.stderr
     assert done.stdout.endswith("OK\n")
+
+
+def test_check_notices_a_number_that_the_ledgers_do_not_give(tmp_path):
+    shutil.copytree(CASE, tmp_path / "examples" / "case-study")
+    text = (CASE.parent.parent / "README.md").read_text(encoding="utf-8")
+    row = "| majority of the three | 39 / 39 / 39 |"
+    assert row in text
+    (tmp_path / "README.md").write_text(text.replace(row, "| majority of the three | 39 / 38 / 39 |"), encoding="utf-8")
+    done = python(tmp_path / "examples" / "case-study" / "check.py")
+    assert done.returncode == 1 and "PROBLEM README.md: the part 'results' is not up to date" in done.stdout
+
+
+def test_published_table_agrees_with_a_separate_count():
+    expected = json.loads((CASE / "expected.json").read_text(encoding="utf-8"))
+    runs = [[json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+            for path in sorted(CASE.glob("ledgers/run-*/verdicts.jsonl"))]
+    published = (CASE / "README.md").read_text(encoding="utf-8")
+    for route, name in ("claude", "Claude Opus 5.6"), ("gpt", "GPT-6.3 Astra"), ("gemma", "Gemma 4 26B, 4-bit"):
+        votes = [[(r["route_verdicts"][route]["verdict"], expected[r["claim_id"]]["expected"]) for r in run] for run in runs]
+        right = " / ".join(str(sum(said == truth for said, truth in run)) for run in votes)
+        wrong = " / ".join(str(sum({said, truth} == {"HOLDS", "REFUTED"} for said, truth in run)) for run in votes)
+        assert f"| {name} | {right} | {wrong} |" in published
+    errors = [a["error"] for run in runs for r in run for a in r["route_verdicts"].values() if a["error"]]
+    assert f" {sum('invalid_response' in e for e in errors)} had a wrong format " in published
 
 
 def test_an_arbiter_that_cannot_decide_does_not_refute():

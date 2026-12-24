@@ -21,6 +21,38 @@ claim ----> | route-a   | --\
             arbiter argv -------+   (exit 0 = HOLDS, exit 1 = REFUTED)
 ```
 
+## A real audit
+
+Three models from three vendors judged the same claims in three runs, and a small program worked
+out the answer to each claim. The claims, the programs and the rules were committed before the
+first run.
+
+<!-- results: written by check.py -->
+| | right | wrong | unsure | no verdict | same in all runs |
+|---|---|---|---|---|---|
+| Claude Opus 5.6 | 39 / 39 / 39 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 39 of 39 |
+| GPT-6.3 Astra | 38 / 38 / 38 | 1 / 1 / 1 | 0 / 0 / 0 | 0 / 0 / 0 | 39 of 39 |
+| Gemma 4 26B, 4-bit | 25 / 23 / 25 | 6 / 6 / 6 | 0 / 0 / 0 | 8 / 10 / 8 | 36 of 39 |
+| majority of the three | 39 / 39 / 39 | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 | 39 of 39 |
+| **with the arbiters** | 31 / 29 / 31 | 0 / 0 / 0 | 0 / 0 / 0 | 8 / 10 / 8 | 36 of 39 |
+
+Each cell gives run 1 / run 2 / run 3. Every run has the same 39 claims (mathematics: 10, algorithms: 9, standard library: 12, own repositories: 8). 19 are true and 20 are false.
+<!-- end of results -->
+
+The majority was always right here, so the arbiters corrected nothing. What they add is evidence
+that does not come from a model. GPT-6.3 Astra gave the same wrong answer to one claim in every
+run, with high confidence. Many replies of the smallest model could not be read, and the harness
+gives no final verdict on such a claim. That is why the last row has fewer right verdicts than the
+row above it. Claude Opus 5.6 also helped to write the claims, so its score may be flattering.
+
+The [case study](examples/case-study/) has the claims, the arbiters, the ledgers and a longer
+account. After `pip install .`, this command checks the ledgers, runs every arbiter again and
+works out the numbers above. It needs no network connection.
+
+```bash
+python examples/case-study/check.py
+```
+
 ## Why
 
 Asking one model "is this right?" gives you one opinion. Asking three models

@@ -72,8 +72,8 @@ def outcome(verdict: str | None, wanted: str) -> str:
     return "unsure" if verdict == "UNSURE" else "none"
 
 
-def tables(runs: list[dict], expected: dict, routes: list[str]) -> tuple[str, str]:
-    """Return the summary and the list of all claims, as Markdown."""
+def blocks(runs: list[dict], expected: dict, routes: list[str]) -> dict[str, str]:
+    """Return the generated parts of the two READMEs, as Markdown."""
     total = len(expected)
     votes = {route: {cid: [run[cid]["route_verdicts"][route]["verdict"] for run in runs] for cid in expected}
              for route in routes}
@@ -87,16 +87,25 @@ def tables(runs: list[dict], expected: dict, routes: list[str]) -> tuple[str, st
         stable = sum(len(set(v)) == 1 for v in verdicts.values())
         return f"| {name} | {' | '.join(cells)} | {stable} of {total} |"
 
-    summary = [
+    results = [
         "| | right | wrong | unsure | no verdict | same in all runs |",
         "|---|---|---|---|---|---|",
         *(row(MODELS[route], votes[route]) for route in routes),
         row("majority of the three", majority),
         row("**with the arbiters**", final),
+        "",
+        f"Each cell gives run 1 / run 2 / run 3. Every run has the same {total} claims "
+        f"({', '.join(f'{topic}: {n}' for topic, n in Counter(e['topic'] for e in expected.values()).items())}). "
+        f"{sum(e['expected'] == 'HOLDS' for e in expected.values())} are true and "
+        f"{sum(e['expected'] == 'REFUTED' for e in expected.values())} are false.",
     ]
-    answers = [run[cid]["route_verdicts"][route] for run in runs for cid in expected for route in routes]
-    missing = Counter("bad format" if a["error"].startswith("invalid_response") else "no reply"
-                      for a in answers if a["verdict"] == "MISSING")
+    answers = [(run[cid]["route_verdicts"][route], expected[cid]["expected"])
+               for run in runs for cid in expected for route in routes]
+    missing = Counter("bad format" if "invalid_response" in a["error"] else "no reply"
+                      for a, _ in answers if a["verdict"] == "MISSING")
+    valid = Counter(a["confidence"] for a, _ in answers if a["verdict"] != "MISSING")
+    wrong = Counter(a["confidence"] for a, wanted in answers if outcome(a["verdict"], wanted) == "wrong")
+    always_right = [cid for cid in expected if all(set(votes[r][cid]) == {expected[cid]["expected"]} for r in routes)]
     overruled = [[cid for cid in expected if run[cid]["arbiter_overruled_majority"]] for run in runs]
     together = [[cid for cid in expected
                  if {votes[r][cid][n] for r in routes} == {OPPOSITE[expected[cid]["expected"]]}]
@@ -106,16 +115,14 @@ def tables(runs: list[dict], expected: dict, routes: list[str]) -> tuple[str, st
         return "; ".join(f"run {n}: {len(ids)}{' (' + ', '.join(ids) + ')' if ids else ''}"
                          for n, ids in enumerate(lists, 1))
 
-    summary += [
-        "",
-        f"Each cell gives run 1 / run 2 / run 3. Every run has the same {total} claims, "
-        f"{sum(e['expected'] == 'HOLDS' for e in expected.values())} true and "
-        f"{sum(e['expected'] == 'REFUTED' for e in expected.values())} false.",
-        "",
+    details = [
+        f"- All three models were right in all runs on {len(always_right)} of the {total} claims.",
         f"- The majority was wrong and an arbiter corrected it: {per_run(overruled)}.",
         f"- All three models agreed on the wrong answer: {per_run(together)}.",
         f"- Of the {len(answers)} model answers, {missing['bad format']} had a wrong format and "
         f"{missing['no reply']} never came.",
+        f"- {valid['high']} of the {valid.total()} valid answers claimed `high` confidence, "
+        f"among them {wrong['high']} of the {wrong.total()} wrong ones.",
     ]
 
     def letters(verdicts):
@@ -130,26 +137,30 @@ def tables(runs: list[dict], expected: dict, routes: list[str]) -> tuple[str, st
         right = {LETTER[entry["expected"]]}
         cells = [c if set(c.split()) == right else f"**{c}**" for c in cells]
         listing.append(f"| {cid} | {entry['title']} | {LETTER[entry['expected']]} | {' | '.join(cells)} |")
-    return "\n".join(summary), "\n".join(listing)
+    return {"results": "\n".join(results), "details": "\n".join(details), "all claims": "\n".join(listing)}
 
 
-def update(readme: Path, blocks: dict[str, str], write: bool) -> list[str]:
-    """Compare the text between the markers of one README with ``blocks``, or replace it."""
-    text, problems = readme.read_text(encoding="utf-8"), []
-    for name, block in blocks.items():
-        start, end = f"<!-- {name}: written by check.py -->\n", f"\n<!-- end of {name} -->"
-        if start not in text or end not in text:
-            continue
-        head, rest = text.split(start, 1)
-        old, tail = rest.split(end, 1)
-        if old != block:
-            problems.append(f"{readme.relative_to(HERE.parent.parent)}: the {name} table is not up to date")
-            text = head + start + block + end + tail
-    if problems and write:
-        readme.write_text(text, encoding="utf-8")
-        print(f"wrote {len(problems)} table(s) in {readme.relative_to(HERE.parent.parent)}")
-        return []
-    return problems
+def update(generated: dict[str, str], write: bool) -> list[str]:
+    """Compare the text between the markers in the two READMEs with ``generated``, or replace it."""
+    problems, found = [], set()
+    for readme in READMES:
+        old = text = readme.read_text(encoding="utf-8")
+        name_of_file = readme.relative_to(HERE.parent.parent)
+        for name, block in generated.items():
+            start, end = f"<!-- {name}: written by check.py -->\n", f"\n<!-- end of {name} -->"
+            if start not in text or end not in text:
+                continue
+            found.add(name)
+            head, rest = text.split(start, 1)
+            published, tail = rest.split(end, 1)
+            if published != block:
+                text = head + start + block + end + tail
+                if not write:
+                    problems.append(f"{name_of_file}: the part '{name}' is not up to date")
+        if write and text != old:
+            readme.write_text(text, encoding="utf-8")
+            print(f"wrote {name_of_file}")
+    return problems + [f"no README has the part '{name}'" for name in generated if name not in found]
 
 
 def main(argv: list[str]) -> int:
@@ -178,11 +189,12 @@ def main(argv: list[str]) -> int:
         print(f"{folder.name}: {len(records)} records, {len(wrong)} problem(s), sha256 {digest[:16]}...")
         problems += wrong
         runs.append(records)
-    if runs and not problems:
-        summary, listing = tables(runs, expected, routes)
-        print("\n" + summary + "\n")
-        for readme in READMES:
-            problems += update(readme, {"results": summary, "all claims": listing}, argv == ["--write"])
+    if not runs:
+        problems.append("there are no ledgers")
+    if not problems:
+        generated = blocks(runs, expected, routes)
+        print(f"\n{generated['results']}\n\n{generated['details']}\n")
+        problems += update(generated, argv == ["--write"])
     for problem in problems:
         print(f"PROBLEM {problem}")
     print("FAILED" if problems else "OK")

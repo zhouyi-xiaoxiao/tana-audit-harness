@@ -1,0 +1,277 @@
+{
+  "schema_version": 1,
+  "run_id": "20261224T114042Z-28e07bcb",
+  "started_at": "2026-12-24T11:40:42.721Z",
+  "ended_at": "2026-12-24T12:48:49.714Z",
+  "status": "INCOMPLETE",
+  "exit_code": 3,
+  "n_claims": 39,
+  "verdict_counts": {
+    "HOLDS": 14,
+    "REFUTED": 17,
+    "DISPUTED": 0,
+    "INCOMPLETE": 8
+  },
+  "n_incomplete_claims": 8,
+  "n_disputed_claims": 0,
+  "missing_routes": {
+    "claude": 0,
+    "gpt": 0,
+    "gemma": 8
+  },
+  "missing_arbiter": 0,
+  "incomplete_claims": [
+    "m05",
+    "m09",
+    "a09",
+    "s06",
+    "s07",
+    "r01",
+    "r02",
+    "r04"
+  ],
+  "disputed_claims": [],
+  "arbiter_overrules": [],
+  "waived": [],
+  "routes": [
+    {
+      "name": "claude",
+      "type": "cli",
+      "required": true,
+      "configured_model": "claude-opus-5-6",
+      "reported_models": [
+        "claude-opus-5-6"
+      ],
+      "model_sources": {
+        "claude-opus-5-6": "reply"
+      },
+      "model_mismatch": false
+    },
+    {
+      "name": "gpt",
+      "type": "cli",
+      "required": true,
+      "configured_model": "gpt-6.3-astra",
+      "reported_models": [
+        "gpt-6.3-astra"
+      ],
+      "model_sources": {
+        "gpt-6.3-astra": "config"
+      },
+      "model_mismatch": false
+    },
+    {
+      "name": "gemma",
+      "type": "openai",
+      "required": true,
+      "configured_model": "mlx-community/gemma-4-26B-A4B-it-qat-OptiQ-4bit",
+      "reported_models": [
+        "mlx-community/gemma-4-26B-A4B-it-qat-OptiQ-4bit"
+      ],
+      "model_sources": {
+        "mlx-community/gemma-4-26B-A4B-it-qat-OptiQ-4bit": "api"
+      },
+      "model_mismatch": false
+    }
+  ],
+  "model_mismatch_routes": [],
+  "ledger": "verdicts.jsonl",
+  "ledger_sha256": "a02def07302dbdce232fb67291a80cca22b27275bf8b7c66d325f08637c4c538",
+  "claims": [
+    {
+      "claim_id": "m01",
+      "final_verdict": "HOLDS",
+      "final_reason": "arbiter decided HOLDS"
+    },
+    {
+      "claim_id": "m02",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "m03",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "m04",
+      "final_verdict": "HOLDS",
+      "final_reason": "arbiter decided HOLDS"
+    },
+    {
+      "claim_id": "m05",
+      "final_verdict": "INCOMPLETE",
+      "final_reason": "required route(s) missing and not waived: gemma; arbiter status REFUTED"
+    },
+    {
+      "claim_id": "m06",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "m07",
+      "final_verdict": "HOLDS",
+      "final_reason": "arbiter decided HOLDS"
+    },
+    {
+      "claim_id": "m08",
+      "final_verdict": "HOLDS",
+      "final_reason": "arbiter decided HOLDS"
+    },
+    {
+      "claim_id": "m09",
+      "final_verdict": "INCOMPLETE",
+      "final_reason": "required route(s) missing and not waived: gemma; arbiter status HOLDS"
+    },
+    {
+      "claim_id": "m10",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "a01",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "a02",
+      "final_verdict": "HOLDS",
+      "final_reason": "arbiter decided HOLDS"
+    },
+    {
+      "claim_id": "a03",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "a04",
+      "final_verdict": "HOLDS",
+      "final_reason": "arbiter decided HOLDS"
+    },
+    {
+      "claim_id": "a05",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "a06",
+      "final_verdict": "HOLDS",
+      "final_reason": "arbiter decided HOLDS"
+    },
+    {
+      "claim_id": "a07",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "a08",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "a09",
+      "final_verdict": "INCOMPLETE",
+      "final_reason": "required route(s) missing and not waived: gemma; arbiter status HOLDS"
+    },
+    {
+      "claim_id": "s01",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "s02",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "s03",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "s04",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "s05",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "s06",
+      "final_verdict": "INCOMPLETE",
+      "final_reason": "required route(s) missing and not waived: gemma; arbiter status HOLDS"
+    },
+    {
+      "claim_id": "s07",
+      "final_verdict": "INCOMPLETE",
+      "final_reason": "required route(s) missing and not waived: gemma; arbiter status HOLDS"
+    },
+    {
+      "claim_id": "s08",
+      "final_verdict": "HOLDS",
+      "final_reason": "arbiter decided HOLDS"
+    },
+    {
+      "claim_id": "s09",
+      "final_verdict": "HOLDS",
+      "final_reason": "arbiter decided HOLDS"
+    },
+    {
+      "claim_id": "s10",
+      "final_verdict": "HOLDS",
+      "final_reason": "arbiter decided HOLDS"
+    },
+    {
+      "claim_id": "s11",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "s12",
+      "final_verdict": "HOLDS",
+      "final_reason": "arbiter decided HOLDS"
+    },
+    {
+      "claim_id": "r01",
+      "final_verdict": "INCOMPLETE",
+      "final_reason": "required route(s) missing and not waived: gemma; arbiter status REFUTED"
+    },
+    {
+      "claim_id": "r02",
+      "final_verdict": "INCOMPLETE",
+      "final_reason": "required route(s) missing and not waived: gemma; arbiter status HOLDS"
+    },
+    {
+      "claim_id": "r03",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "r04",
+      "final_verdict": "INCOMPLETE",
+      "final_reason": "required route(s) missing and not waived: gemma; arbiter status REFUTED"
+    },
+    {
+      "claim_id": "r05",
+      "final_verdict": "HOLDS",
+      "final_reason": "arbiter decided HOLDS"
+    },
+    {
+      "claim_id": "r06",
+      "final_verdict": "HOLDS",
+      "final_reason": "arbiter decided HOLDS"
+    },
+    {
+      "claim_id": "r07",
+      "final_verdict": "REFUTED",
+      "final_reason": "arbiter decided REFUTED"
+    },
+    {
+      "claim_id": "r08",
+      "final_verdict": "HOLDS",
+      "final_reason": "arbiter decided HOLDS"
+    }
+  ]
+}
