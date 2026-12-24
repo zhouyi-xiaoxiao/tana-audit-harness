@@ -24,6 +24,7 @@ from typing import Any, Callable
 
 from .config import Claim, ConfigError, RouteConfig
 from .constants import CONFIDENCES, MODEL_VERDICTS
+from .process import kill_group, resolve_argv, run_command
 
 USER_AGENT = "tana-audit-harness"
 
@@ -153,6 +154,9 @@ class Adapter:
     def complete(self, prompt: Prompt, claim: Claim) -> RawReply:  # pragma: no cover
         raise NotImplementedError
 
+    def cancel(self) -> None:
+        """Stop a call that is still running. Only commands can be stopped."""
+
 
 def _api_key(route: RouteConfig) -> str | None:
     if not route.api_key_env:
@@ -269,17 +273,26 @@ class CLIAdapter(Adapter):
 
     kind = "cli"
 
+    def __init__(self, route: RouteConfig):
+        super().__init__(route)
+        self._started: subprocess.Popen | None = None
+
+    def _on_start(self, proc: subprocess.Popen) -> None:
+        self._started = proc
+
+    def cancel(self) -> None:
+        if self._started is not None:
+            kill_group(self._started)
+
     def complete(self, prompt: Prompt, claim: Claim) -> RawReply:
-        argv = list(self.route.argv or [])
+        argv = resolve_argv(self.route.argv or [])
         try:
-            proc = subprocess.run(  # noqa: S603 (argv list, shell=False)
+            proc = run_command(
                 argv,
-                input=prompt.as_text(),
-                capture_output=True,
-                text=True,
                 timeout=self.route.timeout_s,
-                shell=False,
-                check=False,
+                input=prompt.as_text(),
+                text=True,
+                started=self._on_start,
             )
         except subprocess.TimeoutExpired:
             raise AdapterTimeout(f"timeout: command did not finish within {self.route.timeout_s}s") from None

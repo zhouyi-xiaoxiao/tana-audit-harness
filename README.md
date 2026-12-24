@@ -39,9 +39,10 @@ harness exists to make three things impossible to skip.
 2. **Ledger.** Every claim produces one record in `verdicts.jsonl`
    (append-only, flushed and fsynced, schema-versioned, hash-chained). Every
    configured route appears in every record, with `MISSING` and an error string
-   if it did not produce a valid answer. `tana-audit verify-ledger`
-   re-derives each final verdict from the recorded evidence, so edited or
-   truncated ledgers are detected.
+   if it did not produce a valid answer. `tana-audit verify-ledger` checks the
+   hash chain, re-derives each final verdict from the recorded evidence and
+   compares the ledger with the digest in `summary.json`, so edited or truncated
+   ledgers are detected.
 3. **Quorum gate.** A run is `CONVERGED` only if every claim is HOLDS or
    REFUTED with every required route answering. Any missing route or arbiter
    makes the run `INCOMPLETE` (with per-route failure counts) unless it was
@@ -125,7 +126,7 @@ providers or local models); three copies of one model are not a triangulation.
 |-------------|------------------------------------------------------------------------------------------|
 | `openai`    | `POST {base_url}/chat/completions`, `Authorization: Bearer <key>` if `api_key_env` is set  |
 | `anthropic` | `POST {base_url}/v1/messages`, headers `x-api-key` and `anthropic-version`               |
-| `cli`       | run `argv` (list, never through a shell), prompt on stdin, reply on stdout, exit 0 required |
+| `cli`       | run `argv` (list, never through a shell; `{python}` is the running interpreter), prompt on stdin, reply on stdout, exit 0 required |
 | `mock`      | in-process callable (`run_audit(..., callables={...})`) or a scripted `script`/`default` table |
 
 **Design rule: no scraping.** Adapters talk only to documented,
@@ -176,6 +177,9 @@ the reported model identifier when the transport does not report one.
   the compact, ASCII-escaped JSON argument array. Rejected commands are
   withheld. Use relative paths and keep credentials out of all inputs.
 * Arbiter commands are executed as given: treat claim files as trusted code.
+* Python exits with `1` when an exception is not caught, and that reads as
+  REFUTED. If an arbiter can fail for another reason than the claim being wrong,
+  catch the exception and exit with a code other than `0` and `1`.
 
 ## Decision rules
 
@@ -248,8 +252,8 @@ server-side fallback to a different model is visible.
 | `run` | 3 | `INCOMPLETE` |
 | any | 64 | usage or config error (argparse's default 2 is remapped so it cannot be confused with DISPUTED) |
 | `verify-ledger` | 0 | valid ledger, no INCOMPLETE claim |
-| `verify-ledger` | 1 | invalid ledger (missing route, broken hash chain, verdict not derivable from evidence, ...) |
-| `verify-ledger` | 3 | valid ledger, but at least one INCOMPLETE claim |
+| `verify-ledger` | 1 | invalid ledger (missing route, broken hash chain, verdict not derivable from evidence, digest in `summary.json` does not match, ...) |
+| `verify-ledger` | 3 | valid ledger, but at least one INCOMPLETE claim, or records of a later run that did not finish |
 | `demo` | 0 / 1 | demo produced the documented statuses / did not |
 
 ## Python API
@@ -287,12 +291,14 @@ subprocesses).
 * An arbiter is only as good as its command. The harness hashes its output but
   does not check that the command tests what the claim says.
 * Claims are audited sequentially; routes within a claim run in parallel. A
-  route that hangs past its timeout is abandoned (its thread is not killed),
-  and in-process mock callables cannot be interrupted.
-* The hash chain detects edits, deletions and reordering, but not wholesale
-  regeneration of a ledger by someone with write access. Keep
-  `summary.json`'s `ledger_sha256` (or the whole run directory) somewhere
-  tamper-evident if that matters.
+  command that runs past its timeout is killed together with the processes it
+  started. An HTTP call or an in-process callable that hangs is abandoned (its
+  thread is not killed).
+* The hash chain does not show that records are missing at the end. For that,
+  `verify-ledger` needs the `summary.json` of the run next to the ledger, and it
+  says so if there is none. Nothing here detects that someone with write access
+  has rewritten both files. Keep `ledger_sha256` (or the whole run directory)
+  somewhere tamper-evident if that matters.
 * The prompt is a fixed, generic adversarial instruction. Domain-specific
   context goes in each claim's `context` field.
 * No retries: a transient failure is recorded as MISSING. Re-run, or waive
@@ -307,7 +313,7 @@ Paths must have no user-controlled symlink components or parent traversal (OS
 root-owned top-level symlinks such as macOS `/var` and `/tmp` are permitted). Concurrent full
 runs in one directory are refused. Standalone writers serialize appends and
 revalidate existing rows under lock. A failed run can leave a valid prefix
-and an older summary. Check the ledger digest before using a summary.
+and an older summary; `verify-ledger` then exits with `3`.
 Keep original commands in a trusted private location for reproduction.
 
 ## License

@@ -119,6 +119,9 @@ def dispatch(
                 "model_source": source,
             }
     finally:
+        for name, fut in futures.items():
+            if not fut.done():
+                adapters[name].cancel()
         executor.shutdown(wait=False, cancel_futures=True)
     # Defensive: guarantee every configured route is present.
     for name in adapters:

@@ -182,3 +182,58 @@ def test_leak_check_script_clean_and_detects_plants(tmp_path):
                           cwd=tmp_path)
     assert proc.returncode == 1
     assert "bad.txt" in proc.stdout and "someone" not in proc.stdout
+
+
+# --------------------------------------------------------------------------- ledger against summary.json
+
+
+def finished_run(tmp_path):
+    args = write_case(tmp_path, three(verdict()), [{"id": f"c{i}", "claim": "x"} for i in range(1, 4)])
+    assert main(["run", *args]) == 0
+    return tmp_path / "out" / "verdicts.jsonl"
+
+
+def test_verify_ledger_detects_records_removed_from_the_end(tmp_path, capsys):
+    ledger_file = finished_run(tmp_path)
+    lines = ledger_file.read_bytes().splitlines(keepends=True)
+    ledger_file.write_bytes(b"".join(lines[:-1]))
+    assert ledger.check(ledger_file)[1] == []  # the hash chain alone cannot see this
+    assert main(["verify-ledger", str(ledger_file)]) == 1
+    assert main(["verify-ledger", str(tmp_path / "out")]) == 1
+    assert "summary.json" in capsys.readouterr().out
+
+
+def test_verify_ledger_detects_an_edited_last_record(tmp_path):
+    ledger_file = finished_run(tmp_path)
+    lines = ledger_file.read_bytes().splitlines(keepends=True)
+    lines[-1] = lines[-1].replace(b'"reasoning":"because"', b'"reasoning":"I never said this"')
+    ledger_file.write_bytes(b"".join(lines))
+    assert ledger.check(ledger_file)[1] == []
+    assert main(["verify-ledger", str(tmp_path / "out")]) == 1
+
+
+def test_verify_ledger_reports_a_later_run_that_did_not_finish(tmp_path, capsys):
+    ledger_file = finished_run(tmp_path)
+    summary = ledger_file.with_name("summary.json")
+    first = summary.read_bytes()
+    args = write_case(tmp_path, three(verdict()), [{"id": "d1", "claim": "y"}])
+    assert main(["run", *args]) == 0
+    assert main(["verify-ledger", str(tmp_path / "out")]) == 0
+    summary.write_bytes(first)  # as if the second run had stopped before writing its summary
+    capsys.readouterr()
+    assert main(["verify-ledger", str(tmp_path / "out")]) == 3
+    assert "1 record(s) after the last finished run" in capsys.readouterr().out
+
+
+def test_verify_ledger_without_a_summary_says_what_it_cannot_see(tmp_path, capsys):
+    ledger_file = finished_run(tmp_path)
+    ledger_file.with_name("summary.json").unlink()
+    assert main(["verify-ledger", str(ledger_file)]) == 0
+    assert "no summary.json" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("content", ["{", "[]", "{}", '{"ledger_sha256": 1}'])
+def test_verify_ledger_rejects_an_unusable_summary(tmp_path, content):
+    ledger_file = finished_run(tmp_path)
+    ledger_file.with_name("summary.json").write_text(content)
+    assert main(["verify-ledger", str(tmp_path / "out")]) == 1

@@ -11,7 +11,7 @@ from . import __version__
 from .config import ConfigError, load_claims, load_config, parse_waiver_arg
 from .constants import EXIT_LEDGER_INVALID, EXIT_USAGE, LEDGER_FILENAME
 from .engine import run_audit
-from .ledger import LedgerError, check
+from .ledger import LedgerError, check, check_summary
 
 
 class _Parser(argparse.ArgumentParser):
@@ -101,6 +101,9 @@ def _cmd_verify(args) -> int:
         path = path / LEDGER_FILENAME
     routes = [r for r in args.routes.split(",") if r] if args.routes else None
     records, problems = check(path, routes)
+    later = None
+    if not problems:
+        later, problems = check_summary(path)
     if problems:
         print(f"INVALID ledger: {len(problems)} problem(s)")
         for prob in problems:
@@ -113,10 +116,13 @@ def _cmd_verify(args) -> int:
         f"ledger OK: {len(records)} record(s), {len(runs)} run(s), "
         f"incomplete={len(incomplete)} disputed={len(disputed)}"
     )
+    if later is None:
+        print("note: no summary.json next to this ledger, so records removed from its end would go unnoticed")
+    elif later:
+        print(f"{later} record(s) after the last finished run: a later run did not finish")
     if incomplete:
         print(f"INCOMPLETE claims (not waived): {incomplete}")
-        return 3
-    return 0
+    return 3 if incomplete or later else 0
 
 
 def main(argv: list[str] | None = None) -> int:
