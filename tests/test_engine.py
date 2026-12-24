@@ -33,14 +33,11 @@ def test_routes_are_queried_concurrently(tmp_path):
     barrier = threading.Barrier(3, timeout=5)
 
     def fn(prompt, claim):
-        barrier.wait()  # only passes if all three routes run at the same time
-        time.sleep(0.3)
+        barrier.wait()  # raises unless all three routes get here at the same time
         return verdict()
 
-    cfg = make_config([mock_route(n) for n in ROUTES3])
-    t0 = time.monotonic()
+    cfg = make_config([mock_route(n, timeout_s=30) for n in ROUTES3])
     res = run(cfg, make_claims({"id": "c1", "claim": "x"}), tmp_path, callables={n: fn for n in ROUTES3})
-    assert time.monotonic() - t0 < 0.85
     assert res.status == "CONVERGED"
 
 
