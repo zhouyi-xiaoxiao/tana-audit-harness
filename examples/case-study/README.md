@@ -70,7 +70,8 @@ the runs, and this is what I found:
 * In r01 it repeated itself until it reached the limit of 4096 tokens.
 * In r08, which failed in one run only, the new reply was fine, so I do not know the reason.
 
-The ledgers are as the runs left them.
+After the runs I changed the harness. It can read replies of the first kind now, and it reports
+two different verdicts in one reply as an error of their own. The ledgers are as the runs left them.
 
 ### All claims
 

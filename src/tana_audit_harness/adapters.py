@@ -15,12 +15,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from .config import Claim, ConfigError, RouteConfig
 from .constants import CONFIDENCES, MODEL_VERDICTS
@@ -78,19 +79,30 @@ def build_prompt(claim: Claim) -> Prompt:
 # --------------------------------------------------------------------------- #
 
 
-def extract_first_json_object(text: str) -> dict | None:
-    """Return the first JSON object embedded in ``text`` (tolerant extraction)."""
-    decoder = json.JSONDecoder()
+# Models that write LaTeX often forget to double the backslash, but "\R" is not valid JSON.
+_JSON_ESCAPE_OR_STRAY = re.compile(r'\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4})|(\\)')
+
+
+def json_objects(text: str) -> Iterator[dict]:
+    """Yield the JSON objects embedded in ``text``, without those inside another object.
+
+    Backslashes that do not start a JSON escape and line breaks inside strings are accepted.
+    """
+    text = _JSON_ESCAPE_OR_STRAY.sub(lambda m: r"\\" if m[1] else m[0], text)
+    decoder = json.JSONDecoder(strict=False)
     idx = text.find("{")
     while idx != -1:
         try:
-            obj, _ = decoder.raw_decode(text, idx)
+            obj, end = decoder.raw_decode(text, idx)
+            yield obj
         except json.JSONDecodeError:
-            obj = None
-        if isinstance(obj, dict):
-            return obj
-        idx = text.find("{", idx + 1)
-    return None
+            end = idx + 1
+        idx = text.find("{", end)
+
+
+def extract_first_json_object(text: str) -> dict | None:
+    """Return the first JSON object embedded in ``text`` (tolerant extraction)."""
+    return next(json_objects(text), None)
 
 
 def parse_reply(text: Any) -> dict:
@@ -100,9 +112,14 @@ def parse_reply(text: Any) -> dict:
     """
     if not isinstance(text, str):
         raise InvalidResponse("invalid_response: reply is not text")
-    obj = extract_first_json_object(text)
-    if obj is None:
+    objects = list(json_objects(text))
+    if not objects:
         raise InvalidResponse("invalid_response: no JSON object in reply")
+    answers = [obj for obj in objects if "verdict" in obj]
+    if len({str(obj["verdict"]).strip().upper() for obj in answers}) > 1:
+        # Some models correct themselves in the same reply. Do not count what they took back.
+        raise InvalidResponse("invalid_response: different verdicts in one reply")
+    obj = (answers or objects)[0]
     verdict = obj.get("verdict")
     if not isinstance(verdict, str) or verdict.strip().upper() not in MODEL_VERDICTS:
         raise InvalidResponse("invalid_response: 'verdict' must be HOLDS, REFUTED or UNSURE")

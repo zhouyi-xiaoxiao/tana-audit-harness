@@ -187,10 +187,13 @@ Each route is asked to reply with exactly one JSON object:
 ```
 
 `verdict` is `HOLDS`, `REFUTED` or `UNSURE`; `confidence` is `high`, `medium`
-or `low`. The first JSON object in the reply is extracted (so code fences and
-preambles are tolerated), but anything that does not validate becomes
-`MISSING` with error `invalid_response`. An optional `"model"` field is used as
-the reported model identifier when the transport does not report one.
+or `low`. The first JSON object with a verdict is taken from the reply, so code
+fences and other text around it do no harm. Line breaks inside a string are
+accepted, and so are backslashes that do not start a JSON escape, as in
+`\Rightarrow`. Anything else that does not validate becomes `MISSING` with error
+`invalid_response`. So does a reply that contains two different verdicts. An
+optional `"model"` field is used as the reported model identifier when the
+transport does not report one.
 
 ## Claims file
 
