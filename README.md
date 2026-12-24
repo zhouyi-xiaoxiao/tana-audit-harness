@@ -328,7 +328,8 @@ subprocesses).
 * Claims are audited sequentially; routes within a claim run in parallel. A
   command that runs past its timeout is killed together with the processes it
   started, and so is a running command when Ctrl-C, SIGTERM or SIGHUP ends the
-  run. An HTTP call or an in-process callable that hangs is abandoned (its
+  run. This does not reach processes that have moved to a process group of their
+  own. An HTTP call or an in-process callable that hangs is abandoned (its
   thread is not killed).
 * The hash chain does not show that records are missing at the end. For that,
   `verify-ledger` needs the `summary.json` of the run next to the ledger, and it
@@ -337,6 +338,12 @@ subprocesses).
   somewhere tamper-evident if that matters.
 * The prompt is a fixed, generic adversarial instruction. Domain-specific
   context goes in each claim's `context` field.
+* The reply format asks for the verdict before the reasoning. A model that does
+  not think before it answers commits itself early, and its reasoning can then
+  say the opposite of its verdict. The harness does not notice that. The
+  [case study](examples/case-study/) has examples.
+* The text of a reply that is not valid is not stored. The ledger only has the
+  error.
 * No retries: a transient failure is recorded as MISSING. Re-run, or waive
   explicitly.
 * The secret screen is heuristic (field names and common key shapes); it is a
@@ -356,18 +363,6 @@ Keep original commands in a trusted private location for reproduction.
 
 MIT. See [LICENSE](LICENSE).
 
-## FAQ
-
-**When should I use this harness?** Use it when a claim needs independent route evidence, an explicit executable arbiter, and an auditable record of missing responses.
-
-**Does a failed route count as a clean result?** No. A timeout, invalid reply, or spawn failure produces `MISSING` evidence and keeps the run `INCOMPLETE` unless an explicit route waiver is recorded; waivers apply only to routes, so a missing arbiter always yields `INCOMPLETE`.
-
-**Can a majority vote override ground truth?** No. Once route quorum is met (all required routes answered or explicitly waived, with at least two non-waived routes), an arbiter that exits `0` or `1` determines the claim verdict, and the ledger records when it overrules the model majority.
-
-**Is the audit reproducible offline?** Yes. The `demo` command uses scripted mock routes and local arbiter commands, then verifies both ledgers.
-
-**Does it scrape consumer chat websites?** No. Adapters use documented compatible HTTP APIs, controlled local CLIs, or in-process callables.
-
-## Related Repositories & Author
+## Author
 
 Created by [Xiaoxiao Zhouyi](https://zhouyixiaoxiao.com/). Related work includes [cascaded-bt-ucb-router](https://github.com/zhouyi-xiaoxiao/cascaded-bt-ucb-router), [oss-portfolio-guardian](https://github.com/zhouyi-xiaoxiao/oss-portfolio-guardian), and [research-agent-skills](https://github.com/zhouyi-xiaoxiao/research-agent-skills).

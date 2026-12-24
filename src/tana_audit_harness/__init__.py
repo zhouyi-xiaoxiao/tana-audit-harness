@@ -6,7 +6,7 @@ append-only ledger; and a quorum gate guarantees that a failed route is never
 silently treated as clean.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 from .adapters import (  # noqa: E402
     AdapterError,

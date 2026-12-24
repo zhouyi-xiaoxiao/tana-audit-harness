@@ -2,8 +2,8 @@ cff-version: 1.2.0
 type: software
 message: "If you use TANA Audit Harness, please cite this software."
 title: "TANA Audit Harness"
-version: "0.1.0"
-date-released: "2026-12-20"
+version: "0.2.0"
+date-released: "2026-12-24"
 abstract: "Dependency-free Python harness for triangulated adversarial audits with parallel route verdicts, computable arbitration, hash-chained ledgers, and quorum-gated run status."
 authors:
   - family-names: "Zhouyi"

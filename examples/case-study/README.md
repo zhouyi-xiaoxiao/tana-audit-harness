@@ -43,12 +43,12 @@ missing, even if the other two models and the arbiter agree. That is why the las
 right verdicts than the majority, and why all three runs ended as `INCOMPLETE`. On these claims
 the rule prevented no mistake. It shows that a part of the audit did not take place.
 
-**Gemma sometimes contradicted its own verdict.** The reply format asks for the verdict first and
-the reasoning last. Gemma answers without thinking first, so it commits itself before it has
-worked anything out. On m08 it says REFUTED in every run, then adds up the digits correctly and
-ends with "The claim is correct." On s05 its verdict is right in every run, but its reasoning
-ends with the opposite. So a right verdict in these tables does not mean that the reasons were
-right.
+**Verdicts and reasons do not always match.** The reply format asks for the verdict first and the
+reasoning last. Gemma answers without thinking first, so it commits itself before it has worked
+anything out. On m08 it says REFUTED in every run, then adds up the digits correctly and ends with
+"The claim is correct." On s05 its verdict is right in every run, but its reasoning ends with the
+opposite. GPT-6.3 Astra is right on a08, but the example that it gives in run 1 is a graph on which
+even the wrong loop order finds all distances. The tables only count verdicts.
 
 **Three of the false claims about my own code point to errors in it.** In r01, a script that
 reports the state of pull requests ignores a failed check if it is a commit status and not a check
@@ -72,6 +72,8 @@ the runs, and this is what I found:
 
 After the runs I changed the harness. It can read replies of the first kind now, and it reports
 two different verdicts in one reply as an error of their own. The ledgers are as the runs left them.
+The two command-line routes pass on only the first JSON object of a reply. If Claude or GPT had
+given two verdicts in one reply, it would not show.
 
 ### All claims
 
