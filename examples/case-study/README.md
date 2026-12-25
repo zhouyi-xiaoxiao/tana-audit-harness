@@ -58,20 +58,27 @@ line of a ledger is missing. The version that comes with this case study does no
 
 ### Why Gemma's replies were unreadable
 
-The ledgers keep the error, not the reply. I asked Gemma about these claims once more, outside
-the runs, and this is what I found:
+The ledgers keep the error, not the reply. I asked Gemma about these claims again, outside the
+runs, with the same prompt and the same settings, and three of them (m04, m05, a09) twice. The 13
+replies are in [`gemma-replies.jsonl`](gemma-replies.jsonl), word for word. They are not the
+replies of the runs, so they show the likely reasons and prove none. This is what I found:
 
 * In m05, a09, s07, r02 and r04 it wrote LaTeX or `\x0b` inside a JSON string without doubling the
   backslash.
 * In m04 and m09 it did the same, and it gave two verdicts in one reply: first REFUTED, then
-  "Wait" and HOLDS.
+  "Wait" and HOLDS. The harness of the runs could read a part of the second m04 reply and took it
+  for HOLDS. The HOLDS of run 1 may have come about in the same way.
 * In s06 it also gave two verdicts, and it put quotation marks inside a string without escaping
   them.
-* In r01 it repeated itself until it reached the limit of 4096 tokens.
+* In r01 it repeated itself until it reached the limit of 4096 tokens. It had also put quotation
+  marks inside a string without escaping them, so a finished reply would not have been readable
+  either. A first attempt to ask again about r01 ended without a reply after 110 seconds.
 * In r08, which failed in one run only, the new reply was fine, so I do not know the reason.
+* The second a09 reply was fine, too, like the one in run 3.
 
-I then changed the harness. It can read replies of the first kind now, and it reports two different
-verdicts in one reply as an error of their own. I wrote these changes in a second copy of the
+I then changed the harness. It can read replies of the first kind now (four of these five claims
+get the right verdict, r04 a wrong one), and it reports two different verdicts in one reply as an
+error of their own. I wrote these changes in a second copy of the
 repository while the runs were still going. All three runs used the harness of `fff0210` from
 beginning to end, and the ledgers are as the runs left them.
 The two command-line routes pass on only the first JSON object of a reply. If Claude or GPT had
@@ -152,7 +159,7 @@ answers were known before the runs. `expected.json` lists them.
 
 **A caveat.** Claude Opus 5.6 helped to write the claims and the arbiters, and it is also one of
 the three models. In the runs it saw nothing but the prompt, but its perfect score may still be
-flattering.
+flattering. This page as it was in `fff0210` says that I wrote the claims by hand. That was wrong.
 
 **Arbiters.** For mathematics and algorithms, an arbiter works out the answer in two different
 ways where I could find two, and gives up if they differ. For the standard library, it runs the
@@ -173,7 +180,8 @@ No model could run code, open files or search the web. They got the prompt of th
 claim and, for the repository claims, the code. Gemma answers without thinking first because its
 thinking mode was too slow on this machine. That makes it the weakest of the three by design.
 Codex does not report which model answered, so for `gpt` the ledgers name the configured model
-(`"model_source": "config"`).
+(`"model_source": "config"`). For `claude` they name the model that Claude Code reported. I have no
+independent proof of which model answered on either route.
 
 **Runs.** One run asks every model once about every claim. Nothing is asked twice if a reply is
 missing. The three runs have the same settings and do not know of each other. All three are
@@ -182,8 +190,8 @@ again from the first claim, and this page says so.
 
 That did not happen. The three runs took place side by side on 24 December 2026. The claims, the
 arbiters, the settings and the rules on this page had been committed before, in `fff0210`. What
-has changed since is shown by `git diff fff0210 -- examples/case-study`: this page, `check.py` and
-the ledgers.
+has changed since is shown by `git diff fff0210 -- examples/case-study`: this page, `check.py`, the
+ledgers and `gemma-replies.jsonl`.
 
 ## What is counted
 

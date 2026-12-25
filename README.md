@@ -44,6 +44,8 @@ that does not come from a model. GPT-6.3 Astra gave the same wrong answer to one
 run, with high confidence. Many replies of the smallest model could not be read, and the harness
 gives no final verdict on such a claim. That is why the last row has fewer right verdicts than the
 row above it. Claude Opus 5.6 also helped to write the claims, so its score may be flattering.
+The model names are those that the tools report or are configured with. Nothing else proves which
+model answered.
 
 The [case study](examples/case-study/) has the claims, the arbiters, the ledgers and a longer
 account. After `pip install .`, this command checks the ledgers, runs every arbiter again and

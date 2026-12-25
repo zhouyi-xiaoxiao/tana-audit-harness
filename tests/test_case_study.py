@@ -61,6 +61,22 @@ def test_published_table_agrees_with_a_separate_count():
     assert f" {sum('invalid_response' in e for e in errors)} had a wrong format " in published
 
 
+def test_published_gemma_replies_are_read_as_the_page_says():
+    lines = (CASE / "gemma-replies.jsonl").read_text(encoding="utf-8").splitlines()
+    seen = []
+    for reply in map(json.loads, lines):
+        try:
+            seen.append((reply["claim_id"], parse_reply(reply["reply"])["verdict"]))
+        except InvalidResponse as exc:
+            seen.append((reply["claim_id"], "two verdicts" if "different verdicts" in str(exc) else "unreadable"))
+        assert (reply["finish_reason"] == "length") == (reply["claim_id"] == "r01")
+    assert sorted(seen) == [
+        ("a09", "HOLDS"), ("a09", "HOLDS"), ("m04", "two verdicts"), ("m04", "two verdicts"),
+        ("m05", "REFUTED"), ("m05", "REFUTED"), ("m09", "two verdicts"), ("r01", "unreadable"),
+        ("r02", "HOLDS"), ("r04", "HOLDS"), ("r08", "HOLDS"), ("s06", "unreadable"), ("s07", "HOLDS"),
+    ]
+
+
 def test_an_arbiter_that_cannot_decide_does_not_refute():
     done = python(CASE / "arbiters" / "math_claims.py", "no-such-claim")
     assert done.returncode == 3 and "KeyError" in done.stderr
