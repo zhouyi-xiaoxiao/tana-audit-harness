@@ -7,6 +7,9 @@
 * :func:`validate` additionally re-derives each record's final verdict from its
   own route verdicts, arbiter result and waivers, so a tampered verdict on the
   last line is detected too.
+* The chain cannot show that lines were removed from the end, or that other
+  fields of the last line were edited. :func:`check_summary` can, using the
+  digest that a finished run stores in ``summary.json``.
 """
 
 from __future__ import annotations
@@ -29,6 +32,7 @@ from .constants import (
     GENESIS_SHA256,
     ROUTE_VERDICTS,
     SCHEMA_VERSION,
+    SUMMARY_FILENAME,
 )
 from .quorum import decide_claim
 
@@ -396,6 +400,31 @@ def _check_lines(lines: list[bytes], expected_routes: Iterable[str] | None):
         problems.extend(_check_record(rec, f"{where} ({rec.get('claim_id', '?')})", expected))
         records.append(rec)
     return records, problems
+
+
+def check_summary(path: str | Path) -> tuple[int | None, list[str]]:
+    """Compare a ledger with the digest its last finished run stored in ``summary.json``.
+
+    Returns ``(later, problems)``. ``later`` is the number of records written after that
+    digest, by a run that did not finish, or None if no summary for this ledger is found.
+    """
+    p = Path(path)
+    try:
+        summary = json.loads(_contents(p.with_name(SUMMARY_FILENAME)))
+        if summary.get("ledger", p.name) != p.name:
+            return None, []
+        digest = summary["ledger_sha256"]
+        lines = _lines(_contents(p))
+    except FileNotFoundError:
+        return None, []
+    except (OSError, ValueError, RecursionError, AttributeError, KeyError):
+        return None, [f"unusable {SUMMARY_FILENAME}"]
+    so_far = hashlib.sha256()
+    for n, line in enumerate(lines, 1):
+        so_far.update(line + b"\n")
+        if so_far.hexdigest() == digest:
+            return len(lines) - n, []
+    return None, [f"records were removed or changed after the run (ledger_sha256 in {SUMMARY_FILENAME} does not match)"]
 
 
 def validate(path: str | Path, expected_routes: Iterable[str] | None = None) -> list[dict]:

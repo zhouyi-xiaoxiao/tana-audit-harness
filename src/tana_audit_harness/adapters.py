@@ -15,15 +15,17 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from .config import Claim, ConfigError, RouteConfig
 from .constants import CONFIDENCES, MODEL_VERDICTS
+from .process import resolve_argv, run_command
 
 USER_AGENT = "tana-audit-harness"
 
@@ -77,19 +79,35 @@ def build_prompt(claim: Claim) -> Prompt:
 # --------------------------------------------------------------------------- #
 
 
-def extract_first_json_object(text: str) -> dict | None:
-    """Return the first JSON object embedded in ``text`` (tolerant extraction)."""
-    decoder = json.JSONDecoder()
+# Models that write LaTeX often forget to double the backslash, but "\R" is not valid JSON.
+_JSON_ESCAPE_OR_STRAY = re.compile(r'\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4})|(\\)')
+
+
+def json_objects(text: str) -> Iterator[dict]:
+    """Yield the JSON objects embedded in ``text``, without those inside another object.
+
+    Backslashes that do not start a JSON escape and line breaks inside strings are accepted.
+    What Python cannot read as JSON is skipped. After JSON that is nested too deeply, nothing
+    more is read.
+    """
+    text = _JSON_ESCAPE_OR_STRAY.sub(lambda m: r"\\" if m[1] else m[0], text)
+    decoder = json.JSONDecoder(strict=False)
     idx = text.find("{")
     while idx != -1:
         try:
-            obj, _ = decoder.raw_decode(text, idx)
-        except json.JSONDecodeError:
-            obj = None
-        if isinstance(obj, dict):
-            return obj
-        idx = text.find("{", idx + 1)
-    return None
+            obj, end = decoder.raw_decode(text, idx)
+        except RecursionError:  # nested too deeply; trying again from every bracket would take ages
+            return
+        except ValueError:  # not JSON, or an integer with too many digits
+            end = idx + 1
+        else:
+            yield obj
+        idx = text.find("{", end)
+
+
+def extract_first_json_object(text: str) -> dict | None:
+    """Return the first JSON object embedded in ``text`` (tolerant extraction)."""
+    return next(json_objects(text), None)
 
 
 def parse_reply(text: Any) -> dict:
@@ -99,9 +117,15 @@ def parse_reply(text: Any) -> dict:
     """
     if not isinstance(text, str):
         raise InvalidResponse("invalid_response: reply is not text")
-    obj = extract_first_json_object(text)
-    if obj is None:
+    objects = list(json_objects(text))
+    if not objects:
         raise InvalidResponse("invalid_response: no JSON object in reply")
+    answers = [obj for obj in objects if "verdict" in obj]
+    verdicts = [obj["verdict"] for obj in answers]
+    if len({v.strip().upper() if isinstance(v, str) else None for v in verdicts}) > 1:
+        # Some models correct themselves in the same reply. Do not count what they took back.
+        raise InvalidResponse("invalid_response: different verdicts in one reply")
+    obj = (answers or objects)[0]
     verdict = obj.get("verdict")
     if not isinstance(verdict, str) or verdict.strip().upper() not in MODEL_VERDICTS:
         raise InvalidResponse("invalid_response: 'verdict' must be HOLDS, REFUTED or UNSURE")
@@ -270,17 +294,9 @@ class CLIAdapter(Adapter):
     kind = "cli"
 
     def complete(self, prompt: Prompt, claim: Claim) -> RawReply:
-        argv = list(self.route.argv or [])
+        argv = resolve_argv(self.route.argv or [])
         try:
-            proc = subprocess.run(  # noqa: S603 (argv list, shell=False)
-                argv,
-                input=prompt.as_text(),
-                capture_output=True,
-                text=True,
-                timeout=self.route.timeout_s,
-                shell=False,
-                check=False,
-            )
+            proc = run_command(argv, timeout=self.route.timeout_s, input=prompt.as_text(), text=True)
         except subprocess.TimeoutExpired:
             raise AdapterTimeout(f"timeout: command did not finish within {self.route.timeout_s}s") from None
         except OSError as exc:

@@ -10,20 +10,15 @@ from __future__ import annotations
 import hashlib
 import json
 import subprocess
-import sys
 import time
 
 from .config import ArbiterSpec, ConfigError, check_arbiter_args
 from .constants import PYTHON_PLACEHOLDER
+from .process import resolve_argv, run_command
 
 
 def sha256_hex(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
-def resolve_argv(argv: list[str]) -> list[str]:
-    """Replace the exact token ``{python}`` with the running interpreter."""
-    return [sys.executable if a == PYTHON_PLACEHOLDER else a for a in argv]
 
 
 def run_arbiter(spec: ArbiterSpec, secrets: tuple[str, ...] = ()) -> dict:
@@ -53,14 +48,7 @@ def run_arbiter(spec: ArbiterSpec, secrets: tuple[str, ...] = ()) -> dict:
     argv = resolve_argv(args)
     t0 = time.monotonic()
     try:
-        proc = subprocess.run(  # noqa: S603 (argv list, shell=False)
-            argv,
-            capture_output=True,
-            timeout=spec.timeout_s,
-            shell=False,
-            check=False,
-            stdin=subprocess.DEVNULL,
-        )
+        proc = run_command(argv, timeout=spec.timeout_s)
     except subprocess.TimeoutExpired as exc:
         record["timed_out"] = True
         record["stdout_sha256"] = sha256_hex(exc.stdout or b"")

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 import uuid
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -15,6 +15,7 @@ from .arbiter import run_arbiter
 from .config import AuditConfig, Claim
 from .constants import LEDGER_FILENAME, SCHEMA_VERSION, SUMMARY_FILENAME
 from .ledger import Ledger, check_target, file_sha256, output_directory, publish_summary
+from .process import Call, current_call
 from .quorum import decide_claim, gate
 
 REDACTED = "[REDACTED]"
@@ -53,7 +54,13 @@ def _missing(error: str, latency: float | None, secrets: Iterable[str]) -> dict:
     }
 
 
-def _timed_call(adapter: Adapter, prompt: Prompt, claim: Claim):
+def _storable(text: str) -> str:
+    """Replace halves of surrogate pairs, which JSON can express (``\\ud800``) but UTF-8 cannot."""
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
+def _timed_call(adapter: Adapter, prompt: Prompt, claim: Claim, call: Call):
+    current_call.set(call)
     t0 = time.monotonic()
     reply = adapter.complete(prompt, claim)
     return reply, time.monotonic() - t0
@@ -75,9 +82,12 @@ def dispatch(
         max_workers=max_workers or max(1, len(adapters)), thread_name_prefix="tana-route"
     )
     start = time.monotonic()
-    futures = {name: executor.submit(_timed_call, ad, prompt, claim) for name, ad in adapters.items()}
+    calls = {name: Call() for name in adapters}
+    futures: dict[str, Future] = {}
     results: dict[str, dict] = {}
     try:
+        for name, ad in adapters.items():
+            futures[name] = executor.submit(_timed_call, ad, prompt, claim, calls[name])
         for name, fut in futures.items():
             ad = adapters[name]
             remaining = start + ad.timeout_s - time.monotonic()
@@ -112,13 +122,15 @@ def dispatch(
             results[name] = {
                 "verdict": parsed["verdict"],
                 "confidence": parsed["confidence"],
-                "reasoning": redact(parsed["reasoning"], secrets),
+                "reasoning": redact(_storable(parsed["reasoning"]), secrets),
                 "error": None,
                 "latency_s": round(latency, 4),
-                "model": model,
+                "model": _storable(model) if model else None,
                 "model_source": source,
             }
     finally:
+        for call in calls.values():
+            call.stop()  # does nothing to a command that has ended
         executor.shutdown(wait=False, cancel_futures=True)
     # Defensive: guarantee every configured route is present.
     for name in adapters:

@@ -13,6 +13,7 @@ from tana_audit_harness.adapters import (
     build_adapter,
     build_prompt,
     extract_first_json_object,
+    json_objects,
     parse_reply,
 )
 from tana_audit_harness.config import ConfigError, parse_config
@@ -36,15 +37,57 @@ def test_parse_reply_strict_json():
     assert out == {"verdict": "REFUTED", "confidence": "medium", "reasoning": "counterexample n=3", "model": None}
 
 
-def test_parse_reply_tolerant_extraction_of_first_object():
-    text = 'Sure! Here is my answer:\n```json\n{"verdict": "holds", "confidence": "High", "reasoning": "ok"}\n``` {"verdict": "REFUTED"}'
+def test_parse_reply_takes_the_first_object_with_a_verdict():
+    text = 'For {"n": 3}:\n```json\n{"verdict": "holds", "confidence": "High", "reasoning": "ok"}\n``` {"verdict": "HOLDS"}'
     out = parse_reply(text)
     assert out["verdict"] == "HOLDS" and out["confidence"] == "high"
+
+
+def test_parse_reply_rejects_two_different_verdicts():
+    first, second = json.dumps(verdict("REFUTED", "high")), json.dumps(verdict("HOLDS", "high"))
+    with pytest.raises(InvalidResponse, match="invalid_response: different verdicts in one reply"):
+        parse_reply(f"{first}\n\nWait, that is not right. The claim holds.\n\n{second}")
+
+
+@pytest.mark.parametrize("raw, read", [
+    (r"$E = 37 \Rightarrow$ not 36", r"$E = 37 \Rightarrow$ not 36"),  # LaTeX, backslash not doubled
+    (r"$E = 37 \\Rightarrow$ not 36", r"$E = 37 \Rightarrow$ not 36"),  # LaTeX, correct JSON
+    (r"C:\users \u00e9 \" \q", 'C:\\users \u00e9 " \\q'),
+    ("two\nlines", "two\nlines"),  # a line break that is not written as \\n
+])
+def test_parse_reply_accepts_stray_backslashes_and_line_breaks(raw, read):
+    out = parse_reply('{"verdict": "REFUTED", "confidence": "high", "reasoning": "' + raw + '"}')
+    assert (out["verdict"], out["reasoning"]) == ("REFUTED", read)
+
+
+@pytest.mark.parametrize("rest", [
+    '{"n": ' + "1" * 5000 + "}",  # Python refuses to read integers of this length
+    '{"n": ' + "[" * 200_000,
+    '{"n": ' * 200_000,
+], ids=["long integer", "nested lists", "nested objects"])
+def test_parse_reply_survives_json_that_python_cannot_read(rest):
+    answer = json.dumps(verdict("HOLDS", "high"))
+    assert parse_reply(answer + "\n" + rest)["verdict"] == "HOLDS"
+    with pytest.raises(InvalidResponse):
+        parse_reply(rest)
+
+
+def test_parse_reply_rejects_a_verdict_that_is_not_text():
+    answer = json.dumps(verdict("HOLDS", "high"))
+    nested = '{"verdict": ' + "[" * 900 + "]" * 900 + "}"
+    with pytest.raises(InvalidResponse):
+        parse_reply(nested)
+    with pytest.raises(InvalidResponse, match="different verdicts"):
+        parse_reply(answer + nested)
 
 
 def test_extract_skips_non_json_braces():
     assert extract_first_json_object('f(x) = {x} then {"a": 1}') == {"a": 1}
     assert extract_first_json_object("no braces") is None
+
+
+def test_json_objects_does_not_look_inside_an_object():
+    assert list(json_objects('{"a": {"b": 1}} and {"c": 2}')) == [{"a": {"b": 1}}, {"c": 2}]
 
 
 @pytest.mark.parametrize(

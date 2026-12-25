@@ -1,0 +1,13 @@
+{
+  "description": "Three models from three vendors. Start this from the folder it is in.",
+  "arbiter_timeout_s": 120,
+  "routes": [
+    {"name": "claude", "type": "cli", "argv": ["{python}", "routes/claude_route.py"],
+     "model": "claude-opus-5-6", "timeout_s": 900},
+    {"name": "gpt", "type": "cli", "argv": ["{python}", "routes/codex_route.py"],
+     "model": "gpt-6.3-astra", "timeout_s": 900},
+    {"name": "gemma", "type": "openai", "base_url": "http://localhost:18477/v1",
+     "model": "mlx-community/gemma-4-26B-A4B-it-qat-OptiQ-4bit", "timeout_s": 900,
+     "max_tokens": 4096, "temperature": 0}
+  ]
+}

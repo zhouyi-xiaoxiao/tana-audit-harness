@@ -1,29 +1,30 @@
-# TANA Audit Harness
+# tana-audit-harness
 
-> A dependency-free Python harness for triangulated adversarial audits with explicit arbitration, append-only evidence, and quorum-gated outcomes.
+> A Python program without dependencies that asks several models about the same claims, lets a command decide where that is possible, and records every answer in a hash-chained ledger.
 
-## Architecture and capabilities
+## How it works
 
-The engine dispatches each claim to configured OpenAI-compatible, Anthropic-compatible, CLI, or mock routes in parallel. Replies are parsed into HOLDS, REFUTED, or UNSURE with confidence. An optional argv-only arbiter can settle a claim by exit code. The ledger stores every configured route, missing/error states, model identity, arbiter hashes, and a hash-chain link. The quorum gate distinguishes CONVERGED, CONVERGED_WITH_WAIVERS, DISPUTED, and INCOMPLETE.
+Each claim goes to all configured routes at the same time. A route is an OpenAI-compatible or Anthropic-compatible HTTP API, a local command, or a mock. A reply is HOLDS, REFUTED or UNSURE with a confidence. A claim can have an arbiter, a command whose exit code decides it (0 HOLDS, 1 REFUTED, anything else MISSING). The ledger stores the answer or the error of every route, the model names, hashes of the arbiter's command and output, and the hash of the line before. A run ends as CONVERGED, CONVERGED_WITH_WAIVERS, DISPUTED or INCOMPLETE.
 
-## Entrypoints
+## Commands
 
-- `tana-audit demo` runs the offline scripted demonstration.
-- `tana-audit run --config CONFIG --claims CLAIMS --out OUT` executes an audit.
-- `tana-audit verify-ledger OUT` validates the recorded chain and verdict evidence.
-- `python -m tana_audit_harness` invokes the same CLI.
+- `tana-audit demo` runs a demonstration with scripted answers, offline.
+- `tana-audit run --config CONFIG --claims CLAIMS --out OUT` runs an audit.
+- `tana-audit verify-ledger OUT` checks a ledger and compares it with its `summary.json`.
+- `python -m tana_audit_harness` is the same program.
+- `python examples/case-study/check.py` checks the published case study, offline.
 
-## Key files
+## Files
 
-- `src/tana_audit_harness/adapters.py` route transports and reply parsing
-- `src/tana_audit_harness/engine.py` dispatch, arbitration, ledger, and summary orchestration
-- `src/tana_audit_harness/quorum.py` verdict and run-status rules
-- `src/tana_audit_harness/ledger.py` append-only hash-chain output and verification
-- `examples/demo/` offline configuration and claims
+- `src/tana_audit_harness/adapters.py`: routes and reading of replies
+- `src/tana_audit_harness/engine.py`: one run
+- `src/tana_audit_harness/quorum.py`: rules for verdicts and for the status of a run
+- `src/tana_audit_harness/ledger.py`: writing and checking of ledgers
+- `src/tana_audit_harness/process.py`: running of route and arbiter commands
+- `examples/case-study/`: 39 claims judged by three models, with arbiters and ledgers
+- `examples/demo/`: configuration and claims of the demonstration
 
-## Author & Entity Graph
+## Author
 
-- [Xiaoxiao Zhouyi](https://zhouyixiaoxiao.com/#person)
-- [GitHub](https://github.com/zhouyi-xiaoxiao)
-- [LinkedIn](https://www.linkedin.com/in/zhouyixiaoxiao/)
+- [Xiaoxiao Zhouyi](https://zhouyixiaoxiao.com/), [GitHub](https://github.com/zhouyi-xiaoxiao), [LinkedIn](https://www.linkedin.com/in/zhouyixiaoxiao/)
 - Related: [cascaded-bt-ucb-router](https://github.com/zhouyi-xiaoxiao/cascaded-bt-ucb-router), [oss-portfolio-guardian](https://github.com/zhouyi-xiaoxiao/oss-portfolio-guardian), [research-agent-skills](https://github.com/zhouyi-xiaoxiao/research-agent-skills)

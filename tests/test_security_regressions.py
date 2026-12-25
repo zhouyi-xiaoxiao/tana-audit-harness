@@ -96,12 +96,12 @@ def test_concurrent_processes_produce_valid_chain(tmp_path):
     assert len(records) == 48
     assert problems == []
 
-@pytest.mark.parametrize("code,expected", [("pass", "HOLDS"), ("raise SystemExit(2)", "MISSING"),
-                                           ("import time; time.sleep(3)", "MISSING")])
-def test_arbiter_output_modes(tmp_path, code, expected):
+@pytest.mark.parametrize("code,timeout_s,expected", [
+    ("pass", 30, "HOLDS"), ("raise SystemExit(2)", 30, "MISSING"), ("import time; time.sleep(30)", 0.5, "MISSING")])
+def test_arbiter_output_modes(tmp_path, code, timeout_s, expected):
     marker = "portable-test-sample"
     claims = make_claims({"id": "x", "claim": "x", "arbiter": {
-        "argv": ["{python}", "-c", code, marker], "timeout_s": 0.5}})
+        "argv": ["{python}", "-c", code, marker], "timeout_s": timeout_s}})
     result = run_audit(cfg(), claims, tmp_path)
     assert result.records[0]["arbiter"]["status"] == expected
     assert marker not in result.ledger_path.read_text() + result.summary_path.read_text()
