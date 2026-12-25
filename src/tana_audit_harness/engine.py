@@ -54,6 +54,11 @@ def _missing(error: str, latency: float | None, secrets: Iterable[str]) -> dict:
     }
 
 
+def _storable(text: str) -> str:
+    """Replace halves of surrogate pairs, which JSON can express (``\\ud800``) but UTF-8 cannot."""
+    return text.encode("utf-8", "replace").decode("utf-8")
+
+
 def _timed_call(adapter: Adapter, prompt: Prompt, claim: Claim, call: Call):
     current_call.set(call)
     t0 = time.monotonic()
@@ -117,10 +122,10 @@ def dispatch(
             results[name] = {
                 "verdict": parsed["verdict"],
                 "confidence": parsed["confidence"],
-                "reasoning": redact(parsed["reasoning"], secrets),
+                "reasoning": redact(_storable(parsed["reasoning"]), secrets),
                 "error": None,
                 "latency_s": round(latency, 4),
-                "model": model,
+                "model": _storable(model) if model else None,
                 "model_source": source,
             }
     finally:

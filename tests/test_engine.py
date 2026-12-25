@@ -29,6 +29,16 @@ def run(cfg, claims, tmp_path, callables=None):
 # --------------------------------------------------------------------------- rule 1: parallel + MISSING
 
 
+@pytest.mark.parametrize("reasoning", [r"\ud800", r"\Rightarrow \ud800"])
+def test_a_reply_with_half_a_surrogate_pair_can_be_recorded(tmp_path, reasoning):
+    reply = '{"verdict": "HOLDS", "confidence": "high", "model": "m\\udfff", "reasoning": "' + reasoning + '"}'
+    cfg = make_config([mock_route(n) for n in ROUTES3])
+    res = run(cfg, make_claims({"id": "c1", "claim": "x"}), tmp_path, callables={n: lambda p, c: reply for n in ROUTES3})
+    assert res.status == "CONVERGED"
+    answer = json.loads(res.ledger_path.read_text(encoding="utf-8"))["route_verdicts"][ROUTES3[0]]
+    assert answer["model"] == "m?" and answer["reasoning"] == reasoning.replace(r"\ud800", "?")
+
+
 def test_routes_are_queried_concurrently(tmp_path):
     barrier = threading.Barrier(3, timeout=5)
 

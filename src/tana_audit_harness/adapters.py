@@ -87,7 +87,8 @@ def json_objects(text: str) -> Iterator[dict]:
     """Yield the JSON objects embedded in ``text``, without those inside another object.
 
     Backslashes that do not start a JSON escape and line breaks inside strings are accepted.
-    What Python cannot read as JSON is skipped.
+    What Python cannot read as JSON is skipped. After JSON that is nested too deeply, nothing
+    more is read.
     """
     text = _JSON_ESCAPE_OR_STRAY.sub(lambda m: r"\\" if m[1] else m[0], text)
     decoder = json.JSONDecoder(strict=False)
