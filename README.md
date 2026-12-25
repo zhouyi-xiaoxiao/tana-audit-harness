@@ -327,10 +327,11 @@ subprocesses).
   does not check that the command tests what the claim says.
 * Claims are audited sequentially; routes within a claim run in parallel. A
   command that runs past its timeout is killed together with the processes it
-  started, and so is a running command when Ctrl-C, SIGTERM or SIGHUP ends the
-  run. This does not reach processes that have moved to a process group of their
-  own. An HTTP call or an in-process callable that hangs is abandoned (its
-  thread is not killed).
+  started, and so is a running command when Ctrl-C ends the run. `tana-audit run`
+  treats SIGTERM and SIGHUP like Ctrl-C; a program that uses the Python API has
+  to do that itself. This does not reach processes that have moved to a process
+  group of their own. An HTTP call or an in-process callable that hangs is
+  abandoned (its thread is not killed).
 * The hash chain does not show that records are missing at the end. For that,
   `verify-ledger` needs the `summary.json` of the run next to the ledger, and it
   says so if there is none. Nothing here detects that someone with write access

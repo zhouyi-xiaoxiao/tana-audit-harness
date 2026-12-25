@@ -39,6 +39,14 @@ def test_check_notices_a_number_that_the_ledgers_do_not_give(tmp_path):
     assert done.returncode == 1 and "PROBLEM README.md: the part 'results' is not up to date" in done.stdout
 
 
+def test_check_notices_a_missing_summary(tmp_path):
+    shutil.copytree(CASE, tmp_path / "examples" / "case-study")
+    shutil.copy(CASE.parent.parent / "README.md", tmp_path)
+    (tmp_path / "examples" / "case-study" / "ledgers" / "run-2" / "summary.json").unlink()
+    done = python(tmp_path / "examples" / "case-study" / "check.py")
+    assert done.returncode == 1 and "PROBLEM run-2: no summary.json for this ledger" in done.stdout
+
+
 def test_published_table_agrees_with_a_separate_count():
     expected = json.loads((CASE / "expected.json").read_text(encoding="utf-8"))
     runs = [[json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]

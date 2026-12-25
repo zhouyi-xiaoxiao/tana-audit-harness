@@ -52,11 +52,12 @@ def check_run(folder: Path, claims, routes: list[str], arbiters: dict) -> tuple[
     """Validate one ledger and compare it with the claims and with the arbiters run just now."""
     path = folder / "verdicts.jsonl"
     records, problems = ledger.check(path, routes)
-    compared = ledger.check_summary(path)
-    if compared is None:
+    later, wrong = ledger.check_summary(path)
+    problems += wrong
+    if later is None and not wrong:
         problems.append("no summary.json for this ledger")
-    elif compared != (0, []):
-        problems += compared[1] or ["records after the end of the run"]
+    elif later:
+        problems.append("records after the end of the run")
     if [(r["claim_id"], r["claim"]) for r in records] != [(c.id, c.claim) for c in claims]:
         problems.append("not the claims of claims.jsonl, each once and in the same order")
     for record in records:

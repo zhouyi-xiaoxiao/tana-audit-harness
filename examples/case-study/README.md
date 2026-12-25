@@ -70,8 +70,10 @@ the runs, and this is what I found:
 * In r01 it repeated itself until it reached the limit of 4096 tokens.
 * In r08, which failed in one run only, the new reply was fine, so I do not know the reason.
 
-After the runs I changed the harness. It can read replies of the first kind now, and it reports
-two different verdicts in one reply as an error of their own. The ledgers are as the runs left them.
+I then changed the harness. It can read replies of the first kind now, and it reports two different
+verdicts in one reply as an error of their own. I wrote these changes in a second copy of the
+repository while the runs were still going. All three runs used the harness of `fff0210` from
+beginning to end, and the ledgers are as the runs left them.
 The two command-line routes pass on only the first JSON object of a reply. If Claude or GPT had
 given two verdicts in one reply, it would not show.
 

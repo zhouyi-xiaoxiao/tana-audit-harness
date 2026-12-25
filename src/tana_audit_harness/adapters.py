@@ -87,6 +87,7 @@ def json_objects(text: str) -> Iterator[dict]:
     """Yield the JSON objects embedded in ``text``, without those inside another object.
 
     Backslashes that do not start a JSON escape and line breaks inside strings are accepted.
+    What Python cannot read as JSON is skipped.
     """
     text = _JSON_ESCAPE_OR_STRAY.sub(lambda m: r"\\" if m[1] else m[0], text)
     decoder = json.JSONDecoder(strict=False)
@@ -94,9 +95,12 @@ def json_objects(text: str) -> Iterator[dict]:
     while idx != -1:
         try:
             obj, end = decoder.raw_decode(text, idx)
-            yield obj
-        except json.JSONDecodeError:
+        except RecursionError:  # nested too deeply; trying again from every bracket would take ages
+            return
+        except ValueError:  # not JSON, or an integer with too many digits
             end = idx + 1
+        else:
+            yield obj
         idx = text.find("{", end)
 
 
@@ -116,7 +120,8 @@ def parse_reply(text: Any) -> dict:
     if not objects:
         raise InvalidResponse("invalid_response: no JSON object in reply")
     answers = [obj for obj in objects if "verdict" in obj]
-    if len({str(obj["verdict"]).strip().upper() for obj in answers}) > 1:
+    verdicts = [obj["verdict"] for obj in answers]
+    if len({v.strip().upper() if isinstance(v, str) else None for v in verdicts}) > 1:
         # Some models correct themselves in the same reply. Do not count what they took back.
         raise InvalidResponse("invalid_response: different verdicts in one reply")
     obj = (answers or objects)[0]

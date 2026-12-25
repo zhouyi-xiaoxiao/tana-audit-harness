@@ -60,6 +60,27 @@ def test_parse_reply_accepts_stray_backslashes_and_line_breaks(raw, read):
     assert (out["verdict"], out["reasoning"]) == ("REFUTED", read)
 
 
+@pytest.mark.parametrize("rest", [
+    '{"n": ' + "1" * 5000 + "}",  # Python refuses to read integers of this length
+    '{"n": ' + "[" * 200_000,
+    '{"n": ' * 200_000,
+], ids=["long integer", "nested lists", "nested objects"])
+def test_parse_reply_survives_json_that_python_cannot_read(rest):
+    answer = json.dumps(verdict("HOLDS", "high"))
+    assert parse_reply(answer + "\n" + rest)["verdict"] == "HOLDS"
+    with pytest.raises(InvalidResponse):
+        parse_reply(rest)
+
+
+def test_parse_reply_rejects_a_verdict_that_is_not_text():
+    answer = json.dumps(verdict("HOLDS", "high"))
+    nested = '{"verdict": ' + "[" * 900 + "]" * 900 + "}"
+    with pytest.raises(InvalidResponse):
+        parse_reply(nested)
+    with pytest.raises(InvalidResponse, match="different verdicts"):
+        parse_reply(answer + nested)
+
+
 def test_extract_skips_non_json_braces():
     assert extract_first_json_object('f(x) = {x} then {"a": 1}') == {"a": 1}
     assert extract_first_json_object("no braces") is None

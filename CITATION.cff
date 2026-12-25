@@ -3,7 +3,7 @@ type: software
 message: "If you use TANA Audit Harness, please cite this software."
 title: "TANA Audit Harness"
 version: "0.2.0"
-date-released: "2026-12-24"
+date-released: "2026-12-25"
 abstract: "Dependency-free Python harness for triangulated adversarial audits with parallel route verdicts, computable arbitration, hash-chained ledgers, and quorum-gated run status."
 authors:
   - family-names: "Zhouyi"
